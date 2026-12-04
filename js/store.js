@@ -34,7 +34,7 @@
       if(ordered.length>8){const remove=new Set(ordered.slice(0,ordered.length-8));state.snapshots=state.snapshots.filter(s=>!remove.has(s));}
     });
   }
-  function save(){syncSnapshots();localStorage.setItem(KEY,JSON.stringify(state));}
+  function save(){syncSnapshots();(()=>{try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}})();}
   function init(){
     try {const value=JSON.parse(localStorage.getItem(KEY));state=value&&value.version===1&&Array.isArray(value.tasks)?value:EVData.seed();}
     catch(_){state=EVData.seed();}
