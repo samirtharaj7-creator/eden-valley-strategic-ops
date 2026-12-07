@@ -34,6 +34,19 @@
   const staffOf = (dept) => S.state.people.filter((p) => p.role === 'staff' && p.department === dept);
   const headOf = (dept) => S.person(S.department(dept)?.head);
   const taskDept = (t) => S.objective(t.objective)?.department;
+  // Executives (General VP / COO, VP for Development & Advancement, Assistant to President) oversee several departments.
+  const isLeader = () => ['president', 'executive'].includes(me().role);
+  const myDepts = () => (me().role === 'president' ? S.state.departments.map((d) => d.id) : me().role === 'executive' ? S.oversees() : [me().department]);
+  const deptList = (ids) => ids.map(deptName).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  const groupMetrics = (ids) => ({ implementation: avg(ids.map((id) => S.departmentMetrics(id).implementation)), outcome: avg(ids.map((id) => S.departmentMetrics(id).outcome)) });
+  const groupHistory = (ids) => {
+    const hs = ids.map((id) => S.history(id));
+    return (hs[0] || []).map((row, i) => ({ week: row.week, implementation: avg(hs.map((h) => h[i]?.implementation || 0)), outcome: avg(hs.map((h) => h[i]?.outcome || 0)) }));
+  };
+  const reportIn = (author, type) => ['submitted', 'reviewed'].includes(findReport(author, type)?.status);
+  // Measures whose target is still "establish baseline" show their value but no score.
+  const kpiTarget = (k) => k.targetText || fmtValue(k.target, k.unit);
+  const pctOrDash = (n) => (n === null || n === undefined ? '—' : round(n) + '%');
   const findReport = (author, type, week = thisWeek()) =>
     S.state.reports.find((r) => r.author === author && r.type === type && r.week === week);
 
@@ -74,15 +87,14 @@
   function myTaskAlerts() {
     const u = me();
     const tasks = S.visibleTasks().filter((t) => t.status !== 'completed');
-    const mine = u.role === 'president' ? tasks : tasks.filter((t) => t.owner === u.id);
+    const mine = isLeader() ? tasks : tasks.filter((t) => t.owner === u.id);
     return mine.filter((t) => S.isOverdue(t) || t.dueDate <= inDays(7));
   }
 
   function reportsToReview() {
     const u = me();
-    if (u.role === 'president') return S.state.reports.filter((r) => r.type === 'department' && r.status === 'submitted');
-    if (u.role === 'head') return S.state.reports.filter((r) => r.type === 'staff' && r.department === u.department && r.status === 'submitted');
-    return [];
+    // President: executives' consolidated reports, plus Finance (the Treasurer / CFO reports directly).
+    return S.state.reports.filter((r) => S.canReviewReport(r));
   }
 
   function myReportPending() {
@@ -111,14 +123,29 @@
     const add = (tone, ic, title, detail, attrs) => items.push({ tone, ic, title, detail, attrs });
 
     if (u.role === 'president') {
-      reportsToReview().forEach((r) => add('gold', 'reports', `Review the ${deptName(r.department)} report`, `Submitted by ${personName(r.author)} for the week of ${fmtDate(r.week)}`, `data-action="open-report" data-id="${esc(r.id)}"`));
-      const missing = S.state.departments.filter((d) => !['submitted', 'reviewed'].includes(findReport(d.head, 'department')?.status));
-      if (missing.length) add('red', 'alert', `${missing.length} department report${missing.length > 1 ? 's' : ''} not submitted yet`, missing.map((d) => d.name).join(', '), `data-action="report-tab" data-tab="departments"`);
+      reportsToReview().forEach((r) => add('gold', 'reports', r.type === 'executive' ? `Review ${personName(r.author)}’s consolidated report` : `Review the ${deptName(r.department)} report`, r.type === 'executive' ? `${S.person(r.author)?.title} · ${deptList(S.person(r.author)?.oversees || [])}` : `Submitted by ${personName(r.author)} for the week of ${fmtDate(r.week)}`, `data-action="open-report" data-id="${esc(r.id)}"`));
+      const execMissing = S.state.people.filter((p) => p.role === 'executive' && !reportIn(p.id, 'executive'));
+      if (execMissing.length) add('red', 'alert', `${execMissing.length} consolidated report${execMissing.length > 1 ? 's' : ''} not in yet`, execMissing.map((p) => `${p.name} (${p.title})`).join(', '), `data-action="report-tab" data-tab="departments"`);
+      const missing = S.state.departments.filter((d) => !reportIn(d.head, 'department'));
+      if (missing.length) add('gold', 'alert', `${missing.length} department report${missing.length > 1 ? 's' : ''} not submitted yet`, missing.map((d) => d.name).join(', '), `data-action="report-tab" data-tab="departments"`);
       const noNumbers = S.numbersMissing();
       if (noNumbers.length) add('gold', 'bars', `${noNumbers.length} department${noNumbers.length > 1 ? 's have' : ' has'} not entered ${S.monthName(S.monthKey())} numbers`, noNumbers.map((d) => d.name).join(', '), `data-action="scroll-followup"`);
       S.slipping().forEach((x) => add('red', 'alert', `${x.department.name} needs attention`, x.reasons.join(' · '), `data-action="fw-dept" data-id="${esc(x.department.id)}"`));
       const overdue = S.visibleTasks().filter(S.isOverdue);
       if (overdue.length) add('red', 'clock', `${overdue.length} overdue task${overdue.length > 1 ? 's' : ''} with department heads`, overdue.slice(0, 3).map((t) => t.title).join(' · '), `data-action="task-chip" data-chip="overdue"`);
+    }
+
+    if (u.role === 'executive') {
+      const mine = S.oversees();
+      reportsToReview().forEach((r) => add('gold', 'reports', `Review the ${deptName(r.department)} report`, `Submitted by ${personName(r.author)} for the week of ${fmtDate(r.week)}`, `data-action="open-report" data-id="${esc(r.id)}"`));
+      const missing = mine.map(S.department).filter((d) => !reportIn(d.head, 'department'));
+      if (missing.length) add('red', 'alert', `${missing.length} department report${missing.length > 1 ? 's' : ''} not in yet`, missing.map((d) => d.name).join(', '), `data-action="report-tab" data-tab="departments"`);
+      const noNumbers = S.numbersMissing().filter((d) => mine.includes(d.id));
+      if (noNumbers.length) add('gold', 'bars', `${noNumbers.length} department${noNumbers.length > 1 ? 's have' : ' has'} not entered ${S.monthName(S.monthKey())} numbers`, noNumbers.map((d) => d.name).join(', '), `data-action="scroll-followup"`);
+      S.slipping().filter((x) => mine.includes(x.department.id)).forEach((x) => add('red', 'alert', `${x.department.name} needs attention`, x.reasons.join(' · '), `data-action="fw-dept" data-id="${esc(x.department.id)}"`));
+      if (myReportPending()) add('gold', 'pen', 'Send your consolidated report to the President', `Covers ${deptList(mine)}`, `data-action="report-tab" data-tab="mine"`);
+      const overdue = S.visibleTasks().filter(S.isOverdue);
+      if (overdue.length) add('red', 'clock', `${overdue.length} overdue task${overdue.length > 1 ? 's' : ''} in your departments`, overdue.slice(0, 3).map((t) => t.title).join(' · '), `data-action="task-chip" data-chip="overdue"`);
     }
 
     if (u.role === 'head') {
@@ -128,7 +155,7 @@
       if (!S.monthEntry(u.department)) add('gold', 'bars', `Enter ${S.monthName(S.monthKey())} numbers`, `${S.state.kpis.filter((k) => k.department === u.department).length} measures for ${deptName(u.department)}`, `data-action="monthly"`);
       const mySlip = S.slipping().find((x) => x.department.id === u.department);
       if (mySlip) add('red', 'alert', `${deptName(u.department)} needs attention`, mySlip.reasons.join(' · '), `data-go="#dashboard-${esc(u.department)}"`);
-      if (myReportPending()) add('gold', 'pen', 'Submit your department report', `Due by the end of the week of ${fmtDate(thisWeek())}`, `data-action="report-tab" data-tab="mine"`);
+      if (myReportPending()) add('gold', 'pen', 'Submit your department report', `Goes to ${S.reportsTo(u)?.name || 'the President'} · week of ${fmtDate(thisWeek())}`, `data-action="report-tab" data-tab="mine"`);
       const overdue = S.visibleTasks().filter(S.isOverdue);
       if (overdue.length) add('red', 'clock', `${overdue.length} overdue task${overdue.length > 1 ? 's' : ''} in ${deptName(u.department)}`, overdue.slice(0, 3).map((t) => t.title).join(' · '), `data-action="task-chip" data-chip="overdue"`);
     }
@@ -154,13 +181,13 @@
     visible.filter((t) => t.completedAt).forEach((t) => ev.push({ at: t.completedAt, who: t.owner, text: `completed “${t.title}”`, attrs: `data-action="open-task" data-id="${esc(t.id)}"` }));
     visible.forEach((t) => t.notes.forEach((n) => ev.push({ at: n.at, who: n.author, text: `updated “${t.title}”`, attrs: `data-action="open-task" data-id="${esc(t.id)}"` })));
     S.state.reports.filter(S.canSeeReport).forEach((r) => {
-      if (r.status !== 'draft') ev.push({ at: r.submittedAt || r.week + 'T09:00:00', who: r.author, text: `submitted the ${r.type === 'department' ? deptName(r.department) + ' department' : 'weekly'} report`, attrs: `data-action="open-report" data-id="${esc(r.id)}"` });
+      if (r.status !== 'draft') ev.push({ at: r.submittedAt || r.week + 'T09:00:00', who: r.author, text: `submitted the ${r.type === 'department' ? deptName(r.department) + ' department' : r.type === 'executive' ? 'consolidated' : 'weekly'} report`, attrs: `data-action="open-report" data-id="${esc(r.id)}"` });
       if (r.status === 'reviewed') ev.push({ at: r.reviewedAt || r.week + 'T15:00:00', who: r.reviewer, text: `reviewed ${r.author === u.id ? 'your' : personName(r.author) + '’s'} report`, attrs: `data-action="open-report" data-id="${esc(r.id)}"` });
     });
     const channels = S.channels().map((c) => c.id);
     S.state.messages.filter((m) => channels.includes(m.channel)).forEach((m) => ev.push({ at: m.at, who: m.author, text: `posted in #${S.state.channels.find((c) => c.id === m.channel)?.name}`, attrs: `data-action="channel" data-id="${esc(m.channel)}"` }));
     const stamp = (e) => (e.at.length === 10 ? e.at + 'T12:00:00' : e.at);
-    return ev.filter((e) => stamp(e) <= new Date(Date.now() + 60000).toISOString()).sort((a, b) => stamp(b).localeCompare(stamp(a))).slice(0, 6);
+    return ev.filter((e) => stamp(e) <= new Date(D.nowMs() + 60000).toISOString()).sort((a, b) => stamp(b).localeCompare(stamp(a))).slice(0, 6);
   }
 
   // =========================================================
@@ -168,7 +195,7 @@
   // =========================================================
   function home() {
     const u = me();
-    const hr = new Date().getHours();
+    const hr = D.now().getHours();
     const greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
     const items = attention();
 
@@ -183,14 +210,18 @@
         + tile('Completed this week', doneWeek, doneWeek ? 'Nice work' : 'Since Monday', '#tasks')
         + tile('Weekly report', r ? r.status[0].toUpperCase() + r.status.slice(1) : 'Not started', `Week of ${fmtDate(thisWeek())}`, '#reports');
     } else {
-      const m = u.role === 'president' ? S.institutionMetrics() : S.departmentMetrics(u.department);
-      const hist = S.history(u.role === 'president' ? null : u.department);
-      const dashHref = u.role === 'president' ? '#dashboard' : '#dashboard-' + u.department;
+      const ids = myDepts();
+      const m = u.role === 'president' ? S.institutionMetrics() : u.role === 'executive' ? groupMetrics(ids) : S.departmentMetrics(u.department);
+      const hist = u.role === 'president' ? S.history(null) : u.role === 'executive' ? groupHistory(ids) : S.history(u.department);
+      const dashHref = isLeader() ? '#dashboard' : '#dashboard-' + u.department;
       tiles = tile('Implementation', round(m.implementation) + '%', deltaHtml(delta(hist, 'implementation')), dashHref, true)
         + tile('Outcome achievement', round(m.outcome) + '%', deltaHtml(delta(hist, 'outcome')), dashHref, true);
       if (u.role === 'president') {
         const inCount = S.state.departments.filter((d) => ['submitted', 'reviewed'].includes(findReport(d.head, 'department')?.status)).length;
         tiles += tile('Department reports', `${inCount}/${S.state.departments.length}`, 'In this week', '#reports');
+      } else if (u.role === 'executive') {
+        const inCount = ids.filter((id) => reportIn(S.department(id).head, 'department')).length;
+        tiles += tile('Department reports', `${inCount}/${ids.length}`, 'In this week', '#reports');
       } else {
         const staff = staffOf(u.department);
         const inCount = staff.filter((p) => ['submitted', 'reviewed'].includes(findReport(p.id, 'staff')?.status)).length;
@@ -198,7 +229,7 @@
       }
       // Same scope as the dashboards: everything for the President, the department for a head.
       const overdue = (u.role === 'president' ? S.state.tasks : S.visibleTasks()).filter(S.isOverdue).length;
-      tiles += tile('Overdue tasks', overdue, overdue ? (u.role === 'president' ? 'Across all departments' : 'Need follow-up') : 'All on schedule', u.role === 'president' ? '#dashboard' : '#tasks');
+      tiles += tile('Overdue tasks', overdue, overdue ? (u.role === 'president' ? 'Across all departments' : u.role === 'executive' ? 'Across your departments' : 'Need follow-up') : 'All on schedule', u.role === 'president' ? '#dashboard' : '#tasks');
     }
 
     const reportAction = u.role === 'staff'
@@ -210,9 +241,9 @@
     return `
       <section class="home-hero">
         <div>
-          <p class="date">${esc(U.fmtLongDate(new Date()))}</p>
+          <p class="date">${esc(U.fmtLongDate(D.now()))} <span class="sample-date">Sample date</span></p>
           <h1>${greet}, ${esc(U.firstName(u))}</h1>
-          <p class="lede">${u.role === 'president' ? 'Here is how Eden Valley is moving on the strategic plan this week.' : u.role === 'head' ? `Here is where ${esc(deptName(u.department))} stands this week.` : 'Here is what is on your plate this week.'}</p>
+          <p class="lede">${u.role === 'president' ? 'Here is how Eden Valley is moving on the Q1 2027 plan this week.' : u.role === 'executive' ? `Here is how ${esc(deptList(S.oversees()))} are moving on the Q1 plan.` : u.role === 'head' ? `Here is where ${esc(deptName(u.department))} stands this week.` : 'Here is what is on your plate this week.'}</p>
         </div>
       </section>
 
@@ -230,7 +261,7 @@
             </button></li>`).join('')}</ul>` : empty('You’re all caught up', 'Nothing needs your attention right now.')}
         </section>
 
-        ${u.role === 'president' ? followUp() : ''}
+        ${isLeader() ? followUp() : ''}
         </div>
         <aside class="home-side">
           <section class="card">
@@ -238,7 +269,7 @@
             <div class="quick-grid">
               <button type="button" class="quick" data-action="new-task">${icon('plus')}<span>New task</span></button>
               ${reportAction}
-              <button type="button" class="quick" data-go="${u.role === 'president' ? '#dashboard' : '#dashboard-' + esc(u.department)}">${icon('dashboard')}<span>Open dashboard</span></button>
+              <button type="button" class="quick" data-go="${isLeader() ? '#dashboard' : '#dashboard-' + esc(u.department)}">${icon('dashboard')}<span>Open dashboard</span></button>
               <button type="button" class="quick" data-go="#chat">${icon('chat')}<span>Team chat</span></button>
             </div>
           </section>
@@ -254,9 +285,10 @@
 
   // Who still owes what, with one-click reminders (internal email).
   function followUp() {
-    const noReport = S.state.departments.filter((d) => !['submitted', 'reviewed'].includes(findReport(d.head, 'department')?.status));
-    const noNumbers = S.numbersMissing();
-    const slip = S.slipping();
+    const ids = myDepts();
+    const noReport = S.state.departments.filter((d) => ids.includes(d.id) && !reportIn(d.head, 'department'));
+    const noNumbers = S.numbersMissing().filter((d) => ids.includes(d.id));
+    const slip = S.slipping().filter((x) => ids.includes(x.department.id));
     const row = (d, detail, kind) => `<li><span class="fu-name">${avatar(headOf(d.id), 'sm')}<span><b>${esc(d.name)}</b><small>${esc(detail)}</small></span></span>
       <button type="button" class="btn ghost sm" data-action="remind" data-kind="${kind}" data-person="${esc(d.head)}">${icon(kind === 'slipping' ? 'mail' : 'bell')}${kind === 'slipping' ? 'Check in' : 'Remind'}</button></li>`;
     const group = (title, kind, list, detail) => `<div class="fu-group">
@@ -279,16 +311,18 @@
   // =========================================================
   function dashboard(deptId) {
     const u = me();
-    if (u.role !== 'president') deptId = u.department;
+    if (!isLeader()) deptId = u.department;
     if (deptId && !S.department(deptId)) deptId = null;
+    if (u.role === 'executive' && deptId && !S.oversees().includes(deptId)) deptId = null;
+    const list = u.role === 'president' ? S.state.departments : u.role === 'executive' ? S.oversees().map(S.department) : [];
 
-    const tabs = u.role === 'president' ? `
+    const tabs = list.length ? `
       <nav class="pill-tabs" aria-label="Choose a dashboard">
-        <a href="#dashboard" class="${!deptId ? 'on' : ''}" ${!deptId ? 'aria-current="page"' : ''}>Entire institution</a>
-        ${S.state.departments.map((d) => `<a href="#dashboard-${d.id}" class="${deptId === d.id ? 'on' : ''}" ${deptId === d.id ? 'aria-current="page"' : ''}><span class="dot" style="--dot:${U.DEPT_COLOR[d.id]}"></span>${esc(d.name)}</a>`).join('')}
+        <a href="#dashboard" class="${!deptId ? 'on' : ''}" ${!deptId ? 'aria-current="page"' : ''}>${u.role === 'president' ? 'Entire institution' : 'My departments'}</a>
+        ${list.map((d) => `<a href="#dashboard-${d.id}" class="${deptId === d.id ? 'on' : ''}" ${deptId === d.id ? 'aria-current="page"' : ''}><span class="dot" style="--dot:${U.DEPT_COLOR[d.id]}"></span>${esc(d.name)}</a>`).join('')}
       </nav>` : '';
 
-    return tabs + (deptId ? departmentDashboard(deptId) : institutionDashboard());
+    return tabs + (deptId ? departmentDashboard(deptId) : u.role === 'executive' ? portfolioDashboard() : institutionDashboard());
   }
 
   function scoreTiles(m, hist) {
@@ -306,10 +340,10 @@
   // =========================================================
   const PILLAR_ICON = { focus: 'target', innovate: 'bulb', resource: 'leaf' };
   const RESULTS = [
-    ['education', 'Graduates', 'Graduates', 'cap'],
-    ['lifestyle', 'Total people enrolled', 'Total People Enrolled', 'heartPulse'],
-    ['agriculture', 'Agriculture growth', 'Agriculture Growth', 'sprout'],
-    ['market', 'Total product sales', 'Total Product Sales', 'cart']
+    ['education', 'Graduation', 'Graduates', 'cap'],
+    ['lifestyle', 'Outcome data coverage', 'Guest Outcomes Tracked', 'heartPulse'],
+    ['agriculture', 'Demand fulfillment', 'Kitchen Demand Met', 'sprout'],
+    ['market', 'Core availability', 'Core Products in Stock', 'cart']
   ];
   const signed = (n) => `${n >= 0 ? '▲' : '▼'} ${Math.abs(round(n))}%`;
 
@@ -393,7 +427,7 @@
             ${trend.map((q, i) => `<button type="button" data-action="fw-quarter" data-q="${i}" aria-pressed="${i === qi}" class="${i === qi ? 'on' : ''}">${esc(q.label)}<small>${i === 3 ? 'now' : esc(String(q.year))}</small></button>`).join('')}
           </div>
           <div class="fw-actions">
-            <button type="button" class="fw-btn" data-action="board-report">${icon('reports')}<span>Board report</span></button>
+            <button type="button" class="fw-btn" data-action="board-report">${icon('reports')}<span>President’s report</span></button>
             <button type="button" class="fw-btn" data-action="present" aria-pressed="${presenting}">${icon(presenting ? 'shrink' : 'expand')}<span>${presenting ? 'Exit full screen' : 'Full screen'}</span></button>
           </div>
         </div>
@@ -425,21 +459,21 @@
       </section>`;
   }
 
-  // Board report: a preview with print and download.
+  // President’s report: a preview with print and download.
   function openBoardReport() {
     const trend = S.quarterTrend(null);
     const qi = Math.max(0, Math.min(3, V.reportQuarter ?? V.fwQuarter));
     U.openDialog({
-      title: 'Board report',
+      title: 'President’s report',
       wide: true,
       body: `<div class="br">
         <div class="br-top">
           <div class="fw-quarters" role="group" aria-label="Quarter for the report">
             ${trend.map((q, i) => `<button type="button" data-action="report-quarter" data-q="${i}" aria-pressed="${i === qi}" class="${i === qi ? 'on' : ''}">${esc(q.label)}<small>${i === 3 ? 'now' : esc(String(q.year))}</small></button>`).join('')}
           </div>
-          <p class="muted">A one-page summary for the board: overall performance, every department, key results and what needs attention.</p>
+          <p class="muted">The framework’s President’s report: each department’s January deliverables, quarter execution, outcome measures and an executive note, plus the institution summary.</p>
         </div>
-        <iframe class="br-preview" title="Board report preview, ${esc(qName(trend[qi]))}" srcdoc="${esc(window.EVReport.build(qi, { preview: true }))}"></iframe>
+        <iframe class="br-preview" title="President’s report preview, ${esc(qName(trend[qi]))}" srcdoc="${esc(window.EVReport.build(qi, { preview: true }))}"></iframe>
         <div class="form-actions">
           <button type="button" class="btn ghost" data-close>Close</button>
           <button type="button" class="btn secondary" data-action="report-download" data-q="${qi}">${icon('download')}Download</button>
@@ -464,7 +498,7 @@
     const r = findReport(d.head, 'department');
     const kpis = S.state.kpis.filter((k) => k.department === id).map((k) => {
       const a = S.kpiAchievement(k);
-      return `<li><span>${esc(k.name)}</span><b>${esc(fmtValue(k.current, k.unit))}</b><small>${round(a)}% of target ${esc(fmtValue(k.target, k.unit))}</small></li>`;
+      return `<li><span>${esc(k.name)}</span><b>${esc(fmtValue(k.current, k.unit))}</b><small>${k.pending ? `Baseline pending · ${esc(kpiTarget(k))}` : `${round(a)}% of the way · target ${esc(kpiTarget(k))}`}</small></li>`;
     }).join('');
     const quarters = trend.map((q, i) => `<li class="${i === qi ? 'on' : ''}"><span>${esc(q.label)}</span><b>${round(q.value)}%</b><i style="height:${Math.max(4, Math.min(100, q.value))}%"></i></li>`).join('');
     U.openDialog({
@@ -488,11 +522,13 @@
                 <li><span>${esc(S.monthName(S.monthKey()))} numbers</span>${entry ? `<b class="ok">Entered ${esc(fmtDate(entry.at.slice(0, 10)))}</b>` : '<b class="no">Not entered yet</b>'}</li>
                 <li><span>Weekly report</span>${r && r.status !== 'draft' ? pill(r.status) : pill('missing')}</li>
                 <li><span>Led by</span><b>${esc(headOf(id)?.name || '')}</b></li>
+                <li><span>Reports to</span><b>${esc(S.reportsTo(headOf(id))?.name || '')}</b></li>
+                <li><span>January deliverables</span><b>${(() => { const c = S.doneCount(S.deliverables(id, 0)); return `${c.done} of ${c.total}`; })()}</b></li>
               </ul>
-              ${!entry && me().role === 'president' ? `<button type="button" class="btn ghost sm" data-action="remind" data-kind="numbers" data-person="${esc(d.head)}">${icon('bell')}Remind about numbers</button>` : ''}
+              ${!entry && isLeader() ? `<button type="button" class="btn ghost sm" data-action="remind" data-kind="numbers" data-person="${esc(d.head)}">${icon('bell')}Remind about numbers</button>` : ''}
             </section>
           </div>
-          <div class="form-actions"><button type="button" class="btn ghost" data-close>Close</button><a class="btn primary" href="#dashboard-${esc(id)}">Open full dashboard${icon('chevron')}</a></div>
+          <div class="form-actions"><button type="button" class="btn ghost" data-close>Close</button><a class="btn secondary" href="#strategy-${esc(id)}">Strategic direction</a><a class="btn primary" href="#dashboard-${esc(id)}">Open full dashboard${icon('chevron')}</a></div>
         </div>`
     });
   }
@@ -530,6 +566,43 @@
     }
   }
 
+  // An executive's own departments side by side.
+  function portfolioDashboard() {
+    const u = me();
+    const ids = S.oversees();
+    const m = groupMetrics(ids);
+    const hist = groupHistory(ids);
+    const reportsIn = ids.filter((id) => reportIn(S.department(id).head, 'department')).length;
+    const slip = new Set(S.slipping().map((x) => x.department.id));
+    const cards = ids.map((id) => {
+      const d = S.department(id), dm = S.departmentMetrics(id);
+      const jan = S.doneCount(S.deliverables(id, 0)), q = S.doneCount(S.deliverables(id));
+      return `<button type="button" class="pf-card" data-action="fw-dept" data-id="${esc(id)}" style="--dc:${U.DEPT_COLOR[id]}">
+        <span class="pf-top"><span class="fw-ic" style="--dc:${U.DEPT_COLOR[id]}">${icon(U.DEPT_ICON[id] || 'dashboard')}</span><span><b>${esc(d.name)}</b><small>${esc(headOf(id)?.name)} · ${esc(headOf(id)?.title)}</small></span>${slip.has(id) ? '<span class="fw-flag">Needs attention</span>' : ''}</span>
+        <span class="pf-score"><b>${round(S.departmentPerformance(id))}%</b><small>overall</small></span>
+        <span class="pf-rows"><span>Planned work done <b>${round(dm.implementation)}%</b></span><span>Results reached <b>${pctOrDash(dm.outcome)}</b></span><span>January deliverables <b>${jan.done} of ${jan.total}</b></span><span>Quarter execution <b>${q.done} of ${q.total}</b></span></span>
+      </button>`;
+    }).join('');
+    const reports = ids.map((id) => {
+      const d = S.department(id), r = findReport(d.head, 'department');
+      return `<li><span class="rl-name">${avatar(headOf(id), 'sm')}<span><b>${esc(d.name)}</b><small>${esc(headOf(id)?.name)}</small></span></span>
+        ${r && r.status !== 'draft' ? `<button type="button" class="link-btn" data-action="open-report" data-id="${esc(r.id)}">${pill(r.status)}</button>` : pill('missing')}</li>`;
+    }).join('');
+    const mine = findReport(u.id, 'executive');
+    return `
+      ${pageHead('My departments', `${esc(u.title)} · ${esc(deptList(ids))}. Department heads report to you; you send one consolidated report to the President.`, `<button type="button" class="btn secondary" data-action="report-tab" data-tab="mine">${icon('pen')}${mine && mine.status !== 'draft' ? 'View' : 'Write'} consolidated report</button>`)}
+      <section class="score-row">
+        ${scoreTiles(m, hist)}
+        <a class="score link" href="#reports"><div class="score-top"><span>Department reports</span></div><b>${reportsIn}<small>/${ids.length}</small></b><span class="muted">Submitted this week</span></a>
+        <div class="score"><div class="score-top"><span>Consolidated report</span></div><div class="score-pill">${mine && mine.status !== 'draft' ? pill(mine.status) : pill('missing')}</div><span class="muted">To the President</span></div>
+      </section>
+      <div class="pf-grid">${cards}</div>
+      <div class="grid-2">
+        <section class="card"><div class="card-head"><h2>Last eight weeks</h2>${legend()}</div>${C.trend(hist, 'Your departments: implementation and outcome achievement over eight weeks')}</section>
+        <section class="card"><div class="card-head"><h2>This week’s department reports</h2><a class="text-link" href="#reports">All reports</a></div><ul class="report-list">${reports}</ul></section>
+      </div>`;
+  }
+
   function institutionDashboard() {
     const m = S.institutionMetrics();
     const hist = S.history(null);
@@ -539,7 +612,7 @@
     const pillars = S.state.pillars.map((p) => {
       const os = S.state.objectives.filter((o) => o.pillar === p.id);
       const impl = avg(os.map((o) => S.implementation(o.id)));
-      const out = avg(os.map((o) => S.outcome(o.id)));
+      const out = avg(os.map((o) => S.outcome(o.id)).filter((x) => x !== null));
       return `<div class="pillar-stat">${C.ring(impl, p.color, p.name + ' implementation')}<div><b>${esc(p.name)}</b><span>Outcome ${round(out)}%</span><span>${os.length} objectives</span></div></div>`;
     }).join('');
 
@@ -588,7 +661,7 @@
       ? `${icon('check')}<span><b>${esc(S.monthName(mk))} numbers entered</b> by ${esc(personName(entry.by))} on ${esc(fmtDate(entry.at.slice(0, 10)))}</span>`
       : `${icon('clock')}<span><b>${esc(S.monthName(mk))} numbers not entered yet</b>${canKpi ? ' · enter them so the dashboards stay current' : ` · ${esc(headOf(id)?.name || 'The head')} enters them`}</span>`;
     const numbersBtn = canKpi ? `<button type="button" class="btn ${entry ? 'secondary' : 'primary'} sm" data-action="monthly">${icon('pen')}${entry ? 'Edit' : 'Enter'} ${esc(S.monthName(mk))} numbers</button>`
-      : (!entry && u.role === 'president' ? `<button type="button" class="btn ghost sm" data-action="remind" data-kind="numbers" data-person="${esc(d.head)}">${icon('bell')}Remind</button>` : '');
+      : (!entry && isLeader() ? `<button type="button" class="btn ghost sm" data-action="remind" data-kind="numbers" data-person="${esc(d.head)}">${icon('bell')}Remind</button>` : '');
 
     const counts = ['not started', 'in progress', 'overdue', 'completed'].map((s) => [s, tasks.filter((t) => S.status(t) === s).length]);
     const statusGrid = counts.map(([s, n]) => `<a class="status-count" href="#tasks">${pill(s)}<b>${n}</b></a>`).join('');
@@ -598,15 +671,15 @@
       return `<article class="kpi">
         <div class="kpi-top"><h3>${esc(k.name)}</h3>${canKpi ? `<button type="button" class="icon-btn sm" data-action="update-kpi" data-id="${esc(k.id)}" aria-label="Update ${esc(k.name)}">${icon('pen')}</button>` : ''}</div>
         <div class="kpi-value"><b>${esc(fmtValue(k.current, k.unit))}</b>${C.spark(k.history)}</div>
-        ${C.meter(a, 'out')}
-        <div class="kpi-meta"><span>Target ${esc(fmtValue(k.target, k.unit))}</span><span>${round(a)}% of the way</span></div>
+        ${k.pending ? '<div class="kpi-pending">Baseline pending</div>' : C.meter(a, 'out')}
+        <div class="kpi-meta"><span>Target ${esc(kpiTarget(k))}</span><span>${k.pending ? 'Not scored yet' : `${round(a)}% of the way`}</span></div>
       </article>`;
     }).join('');
 
     const objectives = S.state.objectives.filter((o) => o.department === id).map((o) => objectiveRow(o)).join('');
 
     return `
-      ${pageHead(esc(d.name), `Led by ${esc(headOf(id)?.name)} · ${staffOf(id).length} staff`, u.role === 'president' ? '' : `<button type="button" class="btn secondary" data-action="new-task">${icon('plus')}New task</button>`)}
+      ${pageHead(esc(d.name), `Led by ${esc(headOf(id)?.name)}, ${esc(headOf(id)?.title)} · reports to ${esc(S.reportsTo(headOf(id))?.name || '')} · ${staffOf(id).length} staff`, `<a class="btn ghost" href="#strategy-${esc(id)}">${icon('strategy')}Strategic direction</a>${u.role === 'president' ? '' : `<button type="button" class="btn secondary" data-action="new-task">${icon('plus')}New task</button>`}`)}
       <section class="score-row">
         ${scoreTiles(m, hist)}
         <a class="score link" href="#tasks"><div class="score-top"><span>Tasks completed</span></div><b>${done}<small>/${tasks.length}</small></b><span class="muted">Department total</span></a>
@@ -616,10 +689,10 @@
         <section class="card"><div class="card-head"><h2>Eight-week trend</h2>${legend()}</div>${C.trend(hist, d.name + ' implementation and outcome achievement over eight weeks')}</section>
         <section class="card"><div class="card-head"><h2>Tasks by status</h2><a class="text-link" href="#tasks">View tasks</a></div><div class="status-grid">${statusGrid}</div></section>
       </div>
-      <section class="block"><div class="block-head"><h2>Key measures</h2><p class="muted">${canKpi ? 'Enter all of this month’s numbers at once, or select a pencil to change one.' : 'Current value against target.'}</p></div>
+      <section class="block"><div class="block-head"><h2>Key measures</h2><p class="muted">${canKpi ? 'Enter all of this month’s numbers at once, or select a pencil to change one.' : 'Current value against target. Measures still waiting for a baseline are recorded but not scored.'}</p></div>
         <div class="numbers-bar ${entry ? 'ok' : 'due'}">${numbersLine}${numbersBtn}</div>
         <div class="kpi-grid">${kpis}</div></section>
-      <section class="block"><div class="block-head"><h2>Strategic objectives</h2></div><div class="obj-list">${objectives}</div></section>`;
+      <section class="block"><div class="block-head"><h2>Q1 2027 priorities</h2><a class="text-link" href="#strategy-${esc(id)}">See the full plan</a></div><div class="obj-list">${objectives}</div></section>`;
   }
 
   function avg(xs) { return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0; }
@@ -634,11 +707,11 @@
       <summary>
         <span class="dot" style="--dot:${p.color}" title="${esc(p.name)}"></span>
         <span class="obj-title"><b>${esc(o.title)}</b><small>${showDept ? esc(deptName(o.department)) + ' · ' : ''}${esc(p.name)}</small></span>
-        <span class="obj-nums"><span title="Implementation"><i class="impl"></i>${round(S.implementation(o.id))}%</span><span title="Outcome achievement"><i class="out"></i>${round(S.outcome(o.id))}%</span></span>
+        <span class="obj-nums"><span title="Implementation"><i class="impl"></i>${round(S.implementation(o.id))}%</span><span title="Outcome achievement"><i class="out"></i>${pctOrDash(S.outcome(o.id))}</span></span>
         ${icon('down', 'obj-chev')}
       </summary>
       <div class="obj-body">
-        <div><h4>Measures</h4><ul>${kpis.map((k) => `<li><span>${esc(k.name)}</span><b>${esc(fmtValue(k.current, k.unit))}</b><small>target ${esc(fmtValue(k.target, k.unit))}</small></li>`).join('')}</ul></div>
+        <div><h4>Measures</h4><ul>${kpis.map((k) => `<li><span>${esc(k.name)}</span><b>${esc(fmtValue(k.current, k.unit))}</b><small>${k.pending ? 'baseline pending' : 'target ' + esc(kpiTarget(k))}</small></li>`).join('')}</ul></div>
         <div><h4>Tasks <small>(${total})</small></h4>${visible.length ? `<ul>${visible.map((t) => `<li><button type="button" class="link-btn" data-action="open-task" data-id="${esc(t.id)}">${esc(t.title)}</button>${pill(S.status(t))}</li>`).join('')}</ul>` : `<p class="muted">${total ? 'Tasks here are managed within the department.' : 'No tasks yet.'}</p>`}</div>
       </div>
     </details>`;
@@ -652,7 +725,7 @@
     const all = S.visibleTasks();
     const chips = [
       ['all', 'All', () => true],
-      ['mine', u.role === 'president' ? 'Assigned by me' : 'Mine', (t) => (u.role === 'president' ? t.assignedBy === u.id : t.owner === u.id)],
+      ['mine', isLeader() ? 'Assigned by me' : 'Mine', (t) => (isLeader() ? t.assignedBy === u.id : t.owner === u.id)],
       ['overdue', 'Overdue', S.isOverdue],
       ['week', 'Due this week', (t) => t.status !== 'completed' && !S.isOverdue(t) && t.dueDate <= inDays(7)],
       ['done', 'Completed', (t) => t.status === 'completed']
@@ -669,7 +742,7 @@
     const sel = (key, label, options) => `<label class="field"><span>${label}</span><select data-filter="${key}"><option value="">Any</option>${options.map(([v, n]) => `<option value="${esc(v)}" ${f[key] === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
     const owners = [...new Set(all.map((t) => t.owner))].map((id) => [id, personName(id)]);
 
-    const sub = u.role === 'president' ? 'Work you have delegated to department heads.' : u.role === 'head' ? `All work in ${esc(deptName(u.department))}.` : 'Your assignments.';
+    const sub = u.role === 'president' ? 'Work you have delegated to department heads.' : u.role === 'executive' ? `All work in ${esc(deptList(S.oversees()))}.` : u.role === 'head' ? `All work in ${esc(deptName(u.department))}.` : 'Your assignments.';
 
     let body;
     if (!list.length) body = `<div class="card">${empty('No tasks match', 'Try another filter, or create a new task.')}</div>`;
@@ -689,7 +762,7 @@
         </div>
       </div>
       ${V.showFilters ? `<div class="filters card">
-        ${u.role === 'president' ? sel('department', 'Department', S.state.departments.map((d) => [d.id, d.name])) : ''}
+        ${isLeader() ? sel('department', 'Department', S.state.departments.filter((d) => myDepts().includes(d.id)).map((d) => [d.id, d.name])) : ''}
         ${sel('status', 'Status', [['not started', 'Not started'], ['in progress', 'In progress'], ['overdue', 'Overdue'], ['completed', 'Completed']])}
         ${sel('pillar', 'Pillar', S.state.pillars.map((p) => [p.id, p.name]))}
         ${u.role !== 'staff' ? sel('owner', 'Owner', owners) : ''}
@@ -775,7 +848,7 @@
       return os.length ? `<optgroup label="${esc(d.name)}">${os.map((o) => `<option value="${esc(o.id)}" ${o.id === first ? 'selected' : ''}>${esc(o.title)} (${esc(S.pillar(o.pillar).name)})</option>`).join('')}</optgroup>` : '';
     }).join('');
     const ownerOptions = (objId, selected) => S.assignees(objId).map((p) => `<option value="${esc(p.id)}" ${p.id === selected ? 'selected' : ''}>${esc(p.name)} · ${esc(p.title)}</option>`).join('');
-    const who = me().role === 'president' ? 'Assign to a department head.' : me().role === 'head' ? 'Assign to someone on your team, or yourself.' : 'Tasks you create are assigned to you.';
+    const who = me().role === 'president' ? 'Assign to a department head.' : me().role === 'executive' ? 'Assign to the head of one of your departments.' : me().role === 'head' ? 'Assign to someone on your team, or yourself.' : 'Tasks you create are assigned to you.';
 
     U.openDialog({
       title: 'New task',
@@ -847,7 +920,9 @@
       ? [['mine', 'This week'], ['history', 'History']]
       : u.role === 'head'
         ? [['review', 'To review', reportsToReview().length], ['mine', 'My department report'], ['history', 'History']]
-        : [['review', 'To review', reportsToReview().length], ['departments', 'All departments'], ['history', 'History']];
+        : u.role === 'executive'
+          ? [['review', 'To review', reportsToReview().length], ['mine', 'My consolidated report'], ['departments', 'My departments'], ['history', 'History']]
+          : [['review', 'To review', reportsToReview().length], ['departments', 'All departments'], ['history', 'History']];
     if (!tabs.some((t) => t[0] === V.reportTab)) V.reportTab = tabs[0][0];
 
     let body = '';
@@ -857,7 +932,7 @@
     if (V.reportTab === 'history') body = reportHistory();
 
     return `
-      ${pageHead('Weekly reports', `Week of ${fmtDate(thisWeek())}. ${u.role === 'staff' ? 'Your report goes to your department head.' : u.role === 'head' ? 'Review your team’s reports, then send your department report to the President.' : 'Department heads report to you each week.'}`)}
+      ${pageHead('Weekly reports', `Week of ${fmtDate(thisWeek())}. ${u.role === 'staff' ? 'Your report goes to your department head.' : u.role === 'head' ? `Review your team’s reports, then send your department report to ${esc(S.reportsTo(u)?.name || 'the President')}.` : u.role === 'executive' ? 'Review your department heads’ reports, then send one consolidated report to the President.' : 'Executives send you a consolidated report for their departments; the Treasurer / CFO reports to you directly.'}`)}
       <nav class="tabs" role="tablist" aria-label="Report views">${tabs.map(([id, label, n]) => `<button type="button" role="tab" aria-selected="${V.reportTab === id}" class="${V.reportTab === id ? 'on' : ''}" data-action="report-tab" data-tab="${id}">${esc(label)}${n ? `<span class="badge">${n}</span>` : ''}</button>`).join('')}</nav>
       ${body}`;
   }
@@ -877,21 +952,31 @@
     return `Tasks completed this week: ${done.length}${done.length ? ' (' + done.map((t) => t.title).join('; ') + ')' : ''}.\nImplementation: ${round(m.implementation)}%. Outcome achievement: ${round(m.outcome)}%.${changes.length ? '\nMeasure changes: ' + changes.join('; ') + '.' : ''}`;
   }
 
+  // An executive's consolidated report starts from each department's January deliverables.
+  function executiveSummary() {
+    return S.oversees().map((id) => {
+      const jan = S.deliverables(id, 0), c = S.doneCount(jan);
+      const open = jan.filter((t) => t.status !== 'completed').map((t) => S.objective(t.objective)?.title);
+      const r = findReport(S.department(id).head, 'department');
+      return `${deptName(id)}: ${c.done} of ${c.total} January deliverables complete${open.length ? ` (${open.join(', ')} in progress)` : ''}. Department report ${r && r.status !== 'draft' ? r.status : 'not in yet'}.`;
+    }).join('\n');
+  }
+
   function myReport() {
     const u = me();
     const type = S.reportType();
     const r = findReport(u.id, type);
     const locked = r && r.status === 'reviewed';
-    const prefill = !r && type === 'department' ? { accomplishments: departmentSummary(u.department) } : {};
+    const prefill = !r && type === 'department' ? { accomplishments: departmentSummary(u.department) } : !r && type === 'executive' ? { accomplishments: executiveSummary() } : {};
     const val = (k) => esc(r ? r[k] : prefill[k] || '');
     const field = (name, label, hint, req) => `<label class="field"><span>${label}${req ? '' : ' <small>(optional)</small>'}</span><textarea name="${name}" rows="${name === 'accomplishments' ? 5 : 3}" ${locked ? 'readonly' : ''} placeholder="${esc(hint)}">${val(name)}</textarea></label>`;
 
     return `<div class="grid-report">
       <section class="card">
-        <div class="card-head"><h2>${type === 'department' ? esc(deptName(u.department)) + ' report' : 'My weekly report'}</h2>${pill(r ? r.status : 'missing')}</div>
+        <div class="card-head"><h2>${type === 'department' ? esc(deptName(u.department)) + ' report' : type === 'executive' ? 'Consolidated report to the President' : 'My weekly report'}</h2>${pill(r ? r.status : 'missing')}</div>
         ${timeline(r?.status)}
-        ${type === 'department' && !r ? '<p class="note">We filled in this week’s numbers from tasks and measures. Edit anything before you submit.</p>' : ''}
-        ${r?.status === 'submitted' ? `<p class="note">Submitted. You can still edit and resubmit until ${type === 'department' ? 'the President' : 'your department head'} reviews it.</p>` : ''}
+        ${type !== 'staff' && !r ? '<p class="note">We filled in this week’s figures from tasks and measures. Edit anything before you submit.</p>' : ''}
+        ${r?.status === 'submitted' ? `<p class="note">Submitted. You can still edit and resubmit until ${esc(S.reportsTo(u)?.name || 'your reviewer')} reviews it.</p>` : ''}
         <form data-form="report" class="stack-form">
           ${field('accomplishments', 'Accomplishments', 'What did you get done this week?', true)}
           ${field('challenges', 'Challenges', 'Anything slowing you down?', false)}
@@ -922,14 +1007,14 @@
     }
     const list = queue.length
       ? `<ul class="queue">${queue.map((r) => `<li><button type="button" class="queue-item" data-action="open-report" data-id="${esc(r.id)}">
-          ${avatar(S.person(r.author))}<span><b>${esc(r.type === 'department' ? deptName(r.department) : personName(r.author))}</b><small>${esc(r.type === 'department' ? personName(r.author) : S.person(r.author)?.title)} · week of ${esc(fmtDate(r.week))}</small><em>${esc(r.accomplishments.slice(0, 120))}${r.accomplishments.length > 120 ? '…' : ''}</em></span>
+          ${avatar(S.person(r.author))}<span><b>${esc(r.type === 'department' ? deptName(r.department) : r.type === 'executive' ? personName(r.author) + ' · consolidated report' : personName(r.author))}</b><small>${esc(r.type === 'department' ? personName(r.author) : S.person(r.author)?.title)} · week of ${esc(fmtDate(r.week))}</small><em>${esc(r.accomplishments.slice(0, 120))}${r.accomplishments.length > 120 ? '…' : ''}</em></span>
           <span class="btn primary sm">Review</span></button></li>`).join('')}</ul>`
       : empty('No reports waiting', 'New submissions will show up here.');
     return `<div class="grid-report"><section class="card"><div class="card-head"><h2>Waiting for your review</h2></div>${list}</section>${missing || departmentsMini()}</div>`;
   }
 
   function departmentsMini() {
-    return `<section class="card"><div class="card-head"><h2>Departments this week</h2></div><ul class="people-status">${S.state.departments.map((d) => {
+    return `<section class="card"><div class="card-head"><h2>Departments this week</h2></div><ul class="people-status">${S.state.departments.filter((d) => myDepts().includes(d.id)).map((d) => {
       const r = findReport(d.head, 'department');
       const st = r && r.status !== 'draft' ? r.status : 'missing';
       return `<li>${avatar(headOf(d.id), 'sm')}<span class="ps-name"><b>${esc(d.name)}</b><small>${esc(headOf(d.id)?.name)}</small></span>${pill(st)}</li>`;
@@ -937,8 +1022,16 @@
   }
 
   function departmentsStatus() {
-    return `<section class="card"><div class="card-head"><h2>Department reports · week of ${fmtDate(thisWeek())}</h2></div>
-      <ul class="people-status wide">${S.state.departments.map((d) => {
+    const execs = me().role === 'president' ? S.state.people.filter((p) => p.role === 'executive') : [];
+    const execList = execs.length ? `<section class="card"><div class="card-head"><h2>Consolidated reports from executives</h2></div>
+      <ul class="people-status wide">${execs.map((p) => {
+        const r = findReport(p.id, 'executive');
+        const st = r && r.status !== 'draft' ? r.status : 'missing';
+        return `<li>${avatar(p, 'sm')}<span class="ps-name"><b>${esc(p.name)}</b><small>${esc(p.title)} · ${esc(deptList(p.oversees || []))}</small></span>${pill(st)}
+          ${st === 'missing' ? `<button type="button" class="btn ghost sm" data-action="remind" data-person="${esc(p.id)}">${icon('bell')}Remind</button>` : `<button type="button" class="btn ghost sm" data-action="open-report" data-id="${esc(r.id)}">Open</button>`}</li>`;
+      }).join('')}</ul></section>` : '';
+    return `${execList}<section class="card"><div class="card-head"><h2>Department reports · week of ${fmtDate(thisWeek())}</h2></div>
+      <ul class="people-status wide">${S.state.departments.filter((d) => myDepts().includes(d.id)).map((d) => {
         const r = findReport(d.head, 'department');
         const st = r && r.status !== 'draft' ? r.status : 'missing';
         return `<li>${avatar(headOf(d.id), 'sm')}<span class="ps-name"><b>${esc(d.name)}</b><small>${esc(headOf(d.id)?.name)}</small></span>${pill(st)}
@@ -950,14 +1043,14 @@
     const list = S.state.reports.filter((r) => S.canSeeReport(r) && r.status !== 'draft').sort((a, b) => b.week.localeCompare(a.week));
     if (!list.length) return `<section class="card">${empty('No reports yet')}</section>`;
     return `<section class="card flush"><ul class="history">${list.map((r) => `<li><button type="button" class="history-row" data-action="open-report" data-id="${esc(r.id)}">
-      ${avatar(S.person(r.author), 'sm')}<span><b>${esc(r.type === 'department' ? deptName(r.department) + ' department report' : personName(r.author))}</b><small>Week of ${esc(fmtDate(r.week))}</small></span>${pill(r.status)}</button></li>`).join('')}</ul></section>`;
+      ${avatar(S.person(r.author), 'sm')}<span><b>${esc(r.type === 'department' ? deptName(r.department) + ' department report' : r.type === 'executive' ? personName(r.author) + '’s consolidated report' : personName(r.author))}</b><small>Week of ${esc(fmtDate(r.week))}</small></span>${pill(r.status)}</button></li>`).join('')}</ul></section>`;
   }
 
   function openReport(id) {
     const r = S.byId('reports', id);
     if (!r || !S.canSeeReport(r)) { U.toast('This report is not available for this person.', 'error'); return; }
     const sec = (label, text) => text ? `<section class="r-sec"><h3>${label}</h3><p>${esc(text)}</p></section>` : '';
-    const title = r.type === 'department' ? `${deptName(r.department)} report` : `${personName(r.author)}’s report`;
+    const title = r.type === 'department' ? `${deptName(r.department)} report` : r.type === 'executive' ? `${personName(r.author)}’s consolidated report` : `${personName(r.author)}’s report`;
     U.openDialog({
       title: esc(title),
       wide: true,
@@ -974,25 +1067,126 @@
   // =========================================================
   // STRATEGY
   // =========================================================
-  function strategyPage() {
+  function strategyPage(sub) {
     const u = me();
-    if (V.strategyDept === null) V.strategyDept = u.role === 'president' ? '' : u.department;
+    if (sub && (S.department(sub) || sub === 'map' || sub === 'all')) V.strategyDept = sub === 'all' ? '' : sub;
+    if (V.strategyDept === null) V.strategyDept = u.role === 'president' ? '' : u.role === 'executive' ? S.oversees()[0] : u.department;
     const dep = V.strategyDept;
-    const objs = S.state.objectives.filter((o) => !dep || o.department === dep);
-    const cols = S.state.pillars.map((p) => {
-      const os = objs.filter((o) => o.pillar === p.id);
-      return `<section class="pillar-col" style="--pc:${p.color}">
-        <header><h2><span class="dot" style="--dot:${p.color}"></span>${esc(p.name)}</h2><div class="pc-nums"><span><i class="impl"></i>${round(avg(os.map((o) => S.implementation(o.id))))}% implementation</span><span><i class="out"></i>${round(avg(os.map((o) => S.outcome(o.id))))}% outcome</span></div></header>
-        ${os.map((o) => objectiveRow(o, !dep)).join('') || '<p class="muted">No objectives.</p>'}
-      </section>`;
-    }).join('');
-    return `
-      ${pageHead('Strategy map', 'How every department’s objectives connect to the three pillars of the 2023–2028 plan.')}
-      <nav class="pill-tabs" aria-label="Filter by department">
+    const tabs = `<nav class="pill-tabs" aria-label="Choose a department">
         <button type="button" class="${!dep ? 'on' : ''}" data-action="strategy-dept" data-dept="">All departments</button>
         ${S.state.departments.map((d) => `<button type="button" class="${dep === d.id ? 'on' : ''}" data-action="strategy-dept" data-dept="${d.id}"><span class="dot" style="--dot:${U.DEPT_COLOR[d.id]}"></span>${esc(d.name)}</button>`).join('')}
-      </nav>
-      <div class="pillar-cols">${cols}</div>`;
+        <button type="button" class="${dep === 'map' ? 'on' : ''}" data-action="strategy-dept" data-dept="map">${icon('strategy')}Pillar map</button>
+      </nav>`;
+    const inst = S.state.institution || {};
+    const head = pageHead('Strategic direction', `${esc(inst.cycle || '2027 planning cycle')} · purpose, priorities, the Q1 2027 plan and how each department is measured.`);
+    const body = dep === 'map' ? pillarMap() : dep ? directionPage(dep) : directionOverview();
+    return `${head}${tabs}${body}`;
+  }
+
+  // The cover page: nine departments, who oversees each, and Q1 progress.
+  function directionOverview() {
+    const inst = S.state.institution || {};
+    const rows = S.state.departments.map((d) => {
+      const ex = S.executiveOf(d.id);
+      const jan = S.doneCount(S.deliverables(d.id, 0)), q = S.doneCount(S.deliverables(d.id));
+      return `<tr><td><button type="button" class="link-btn sd-dept" data-action="strategy-dept" data-dept="${d.id}"><span class="dot" style="--dot:${U.DEPT_COLOR[d.id]}"></span>${esc(d.name)}</button></td>
+        <td>${esc(ex ? ex.title : 'Treasurer / CFO')}<small>${esc(ex ? ex.name : headOf(d.id)?.name)}</small></td>
+        <td>${esc(headOf(d.id)?.title)}<small>${esc(headOf(d.id)?.name)}</small></td>
+        <td class="n">${jan.done} of ${jan.total}</td><td class="n">${q.done} of ${q.total} <small>${round((q.done / (q.total || 1)) * 100)}%</small></td></tr>`;
+    }).join('');
+    return `
+      <section class="sd-cover card">
+        <p class="sd-eyebrow">Institutional strategic direction &amp; execution</p>
+        <h2>${esc((inst.note || '').split('.')[0])}.</h2>
+        <p>${esc((inst.note || '').split('.').slice(1).join('.').trim())}</p>
+        <div class="sd-pillars">${S.state.pillars.map((p) => `<span style="--pc:${p.color}"><i></i>${esc(p.name)}</span>`).join('')}</div>
+      </section>
+      <section class="card flush sd-table-card">
+        <div class="table-wrap"><table class="sd-table">
+          <thead><tr><th>Department</th><th>Executive oversight</th><th>Department lead</th><th class="n">January deliverables</th><th class="n">Q1 execution</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table></div>
+      </section>
+      <p class="note">All sample targets and reports are illustrative, not actual results. Education and Lifestyle Center retain their prior draft content; other departments require baseline validation and leadership review. Corporate Secretary remains a direct executive function without a department in this framework.</p>`;
+  }
+
+  // One department, laid out like the framework document: five numbered sections.
+  function directionPage(id) {
+    const d = S.department(id);
+    const ex = S.executiveOf(id);
+    const lead = headOf(id);
+    const exTitle = ex ? ex.title : 'Treasurer / CFO';
+    const sec = (n, title, owner, inner) => `<section class="sd-sec card"><header class="sd-head"><span class="sd-num">${n}</span><div><h2>${title}</h2><p class="sd-owner">Decision owner · ${esc(owner)}</p></div></header>${inner}</section>`;
+    const objs = S.state.objectives.filter((o) => o.department === id);
+    const tasksFor = (o) => S.state.tasks.filter((t) => t.objective === o.id && typeof t.month === 'number').sort((a, b) => a.month - b.month);
+    const cell = (t) => {
+      if (!t) return '<td class="muted">—</td>';
+      const open = S.canSeeTask(t);
+      const who = S.person(t.owner);
+      return `<td><div class="sd-cell">${open ? `<button type="button" class="link-btn" data-action="open-task" data-id="${esc(t.id)}">${esc(t.description)}</button>` : `<span>${esc(t.description)}</span>`}
+        <span class="sd-cell-foot">${pill(S.status(t))}<span class="sd-who" title="${esc(who?.name)}">${avatar(who, 'xs')}${esc(U.firstName(who))}</span></span></div></td>`;
+    };
+    const plan = objs.map((o, i) => {
+      const ts = tasksFor(o);
+      const p = S.pillar(o.pillar);
+      return `<tr><th scope="row"><span class="sd-pri">${i + 1}. ${esc(o.title)}</span><small><span class="dot" style="--dot:${p.color}"></span>${esc(p.name)}</small></th>${[0, 1, 2].map((m) => cell(ts.find((t) => t.month === m))).join('')}</tr>`;
+    }).join('');
+    const kpis = S.state.kpis.filter((k) => k.department === id).map((k) => `<tr><td><b>${esc(k.name)}</b></td><td>${esc(k.how || '')}</td><td>${esc(kpiTarget(k))}</td>
+      <td class="n">${k.pending ? `<span class="sd-pending">Baseline pending</span><small>${esc(fmtValue(k.current, k.unit))} recorded</small>` : `<b>${esc(fmtValue(k.current, k.unit))}</b><small>${round(S.kpiAchievement(k))}% of the way</small>`}</td></tr>`).join('');
+    const jan = S.doneCount(S.deliverables(id, 0)), q = S.doneCount(S.deliverables(id));
+    const scored = S.state.kpis.filter((k) => k.department === id && !k.pending).length;
+    const flow = d.flow || [['Staff / assigned owners', 'Update tasks and evidence.'], [lead?.title || 'Department lead', 'Review weekly progress and KPI records; submit monthly report.'], [exTitle, 'Review barriers and consolidate report for President.'], ['President', 'Review institutional results and decisions needed.']];
+    const janRows = S.deliverables(id, 0).map((t) => `<tr><td>${esc(S.objective(t.objective)?.title)}</td><td>${esc(t.description)}</td><td>${pill(S.status(t))}</td></tr>`).join('');
+
+    return `
+      <div class="sd-intro">
+        <div><h2 class="sd-title"><span class="dot" style="--dot:${U.DEPT_COLOR[id]}"></span>${esc(d.name)}</h2>
+        <p class="muted">Led by ${esc(lead?.name)}, ${esc(lead?.title)} · ${ex ? `overseen by ${esc(ex.name)}, ${esc(ex.title)}` : 'reports directly to the President'}</p></div>
+        <a class="btn ghost sm" href="#dashboard-${esc(id)}">${icon('dashboard')}Dashboard</a>
+      </div>
+      ${sec('01', `${esc(d.name)}: our purpose`, 'Committee', `
+        <div class="sd-goal"><h3>Departmental goal</h3><p>${esc(d.goal)}</p></div>
+        <h3 class="sd-sub">${esc(d.outcomesTitle)}</h3>
+        <div class="table-wrap"><table class="sd-table"><thead><tr><th>${esc(d.outcomeCols[0])}</th><th>${esc(d.outcomeCols[1])}</th></tr></thead>
+          <tbody>${d.outcomes.map(([a, b]) => `<tr><td><b>${esc(a)}</b></td><td>${esc(b)}</td></tr>`).join('')}</tbody></table></div>
+        <p class="note">${esc(d.standard)}</p>`)}
+      ${sec('02', 'What needs to improve', `President and ${exTitle}`, `
+        <div class="table-wrap"><table class="sd-table"><thead><tr><th>Priority</th><th>${esc(d.improveCol)}</th><th>Desired result</th></tr></thead>
+          <tbody>${d.improve.map(([a, b, c]) => `<tr><td><b>${esc(a)}</b></td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table></div>
+        <div class="sd-focus"><h3>Proposed Q1 focus</h3><ol>${objs.map((o) => `<li>${esc(o.title)}</li>`).join('')}</ol><p>${esc(d.focusNote)}</p></div>
+        ${d.central ? `<div class="sd-callout"><h3>Keep the outcome central</h3><p>${esc(d.central)}</p></div>` : ''}`)}
+      ${sec('03', 'Quarterly execution plan', `${exTitle} and ${lead?.title || 'department lead'}`, `
+        <p class="muted">Q1 2027 · monthly deliverables with measurable completion criteria. January deliverables belong to the department lead; February and March are assigned to the team.</p>
+        <div class="table-wrap"><table class="sd-table sd-plan"><thead><tr><th>Goal</th><th>January 31</th><th>February 28</th><th>March 31</th></tr></thead><tbody>${plan}</tbody></table></div>`)}
+      ${sec('04', 'Measuring departmental excellence', `${exTitle} and ${lead?.title || 'department lead'} propose targets; leadership approves`, `
+        <p class="muted">Task completion measures implementation. These measures show whether ${esc(d.name)} is achieving its purpose. All targets are illustrative.</p>
+        <div class="table-wrap"><table class="sd-table"><thead><tr><th>Performance measure</th><th>How it is measured</th><th>Sample target</th><th class="n">Now</th></tr></thead><tbody>${kpis}</tbody></table></div>
+        <div class="sd-two"><div><h3>Baseline</h3><p>${esc(d.baseline)}</p></div><div><h3>Reporting frequency</h3><p>${esc(d.frequency)}</p></div></div>`)}
+      ${sec('05', 'Reporting and decisions', ex ? `Committee → President → ${exTitle} → ${lead?.title || 'department lead'}` : 'Committee → President → Treasurer / CFO', `
+        <h3 class="sd-sub">President’s report · January 2027</h3>
+        <div class="table-wrap"><table class="sd-table"><thead><tr><th>Quarterly priority</th><th>January deliverable</th><th>Status</th></tr></thead><tbody>${janRows}</tbody></table></div>
+        <div class="sd-stats">
+          <div><span>Quarter execution</span><b>${q.done} of ${q.total}</b><small>${round((q.done / (q.total || 1)) * 100)}%</small></div>
+          <div><span>January deliverables</span><b>${jan.done} of ${jan.total}</b><small>${round((jan.done / (jan.total || 1)) * 100)}%</small></div>
+          <div><span>Outcome KPIs</span><b>${scored ? pctOrDash(S.departmentMetrics(id).outcome) : 'Baseline pending'}</b><small>${scored} of ${S.state.kpis.filter((k) => k.department === id).length} measures scored</small></div>
+        </div>
+        <div class="sd-two">
+          <div><h3>Reporting flow</h3><ol class="sd-flow">${flow.map(([who, what]) => `<li><b>${esc(who)}</b><span>${esc(what)}</span></li>`).join('')}</ol></div>
+          <div><h3>Committee decisions</h3><p>${esc(d.committee)}</p></div>
+        </div>`)}`;
+  }
+
+  // The earlier strategy map: objectives grouped under the three pillars.
+  function pillarMap() {
+    const known = (xs) => avg(xs.filter((x) => x !== null));
+    const cols = S.state.pillars.map((p) => {
+      const os = S.state.objectives.filter((o) => o.pillar === p.id);
+      return `<section class="pillar-col" style="--pc:${p.color}">
+        <header><h2><span class="dot" style="--dot:${p.color}"></span>${esc(p.name)}</h2><div class="pc-nums"><span><i class="impl"></i>${round(avg(os.map((o) => S.implementation(o.id))))}% implementation</span><span><i class="out"></i>${round(known(os.map((o) => S.outcome(o.id))))}% outcome</span></div></header>
+        ${os.map((o) => objectiveRow(o, true)).join('') || '<p class="muted">No objectives.</p>'}
+      </section>`;
+    }).join('');
+    return `<p class="muted sd-mapnote">How every department’s Q1 priorities connect to the three long-term pillars.</p><div class="pillar-cols">${cols}</div>`;
   }
 
   // =========================================================
@@ -1022,7 +1216,7 @@
           return `<button type="button" class="${c.id === V.channel ? 'on' : ''}" data-action="channel" data-id="${c.id}" aria-current="${c.id === V.channel}"><span>#</span>${esc(c.name)}${n ? `<span class="badge">${n}</span>` : ''}</button>`;
         }).join('')}</nav>
         <section class="thread card flush">
-          <header class="thread-head"><h2># ${esc(ch?.name)}</h2><span class="muted">${ch?.id === 'leadership' ? 'President and department heads' : 'Department team'}</span></header>
+          <header class="thread-head"><h2># ${esc(ch?.name)}</h2><span class="muted">${ch?.id === 'leadership' ? 'President, executives and department heads' : 'Department team'}</span></header>
           <ul class="messages" id="messages">${thread || '<li class="muted">No messages yet.</li>'}</ul>
           <form data-form="chat" class="composer"><label class="sr-only" for="chat-input">Message</label><textarea id="chat-input" name="text" rows="1" placeholder="Message #${esc(ch?.name)}"></textarea><button type="submit" class="btn primary" aria-label="Send">${icon('send')}</button></form>
         </section>
@@ -1040,12 +1234,12 @@
       const staff = staffOf(d.id);
       const m = S.departmentMetrics(d.id);
       const showCounts = u.role === 'head' && u.department === d.id;
-      const open = u.role === 'president' ? false : u.department === d.id;
+      const open = isLeader() ? false : u.department === d.id;
       return `<details class="dept-card" ${open ? 'open' : ''} style="--pc:${U.DEPT_COLOR[d.id]}">
         <summary>
           <span class="dc-name"><span class="dot" style="--dot:${U.DEPT_COLOR[d.id]}"></span>${esc(d.name)}</span>
           <span class="dc-head">${avatar(head)}<span><b>${esc(head?.name)}</b><small>${esc(head?.title)}</small></span></span>
-          <span class="dc-foot"><span>${staff.length} staff</span><span>${round(m.implementation)}% implementation</span>${icon('down', 'obj-chev')}</span>
+          <span class="dc-foot"><span>${staff.length} staff</span><span>Reports to ${esc(S.reportsTo(head)?.name || '')}</span>${icon('down', 'obj-chev')}</span>
         </summary>
         <ul class="staff">${staff.map((p) => {
           const tasks = S.state.tasks.filter((t) => t.owner === p.id);
@@ -1055,9 +1249,12 @@
       </details>`;
     }).join('');
     return `
-      ${pageHead('Team', 'Who leads each part of Eden Valley.')}
+      ${pageHead('Team', 'Who leads each part of Eden Valley: the President, three executives and the Treasurer / CFO, then nine department heads.')}
       <div class="org">
         <div class="org-top"><div class="org-pres">${avatar(pres, 'lg')}<b>${esc(pres.name)}</b><small>President</small></div></div>
+        <div class="org-line" aria-hidden="true"></div>
+        <div class="org-execs">${S.state.people.filter((p) => p.role === 'executive').map((p) => `<div class="org-exec">${avatar(p)}<span><b>${esc(p.name)}</b><small>${esc(p.title)}</small><em>${esc(deptList(p.oversees || []))}</em></span></div>`).join('')}
+          <div class="org-exec">${avatar(headOf('finance'))}<span><b>${esc(headOf('finance')?.name)}</b><small>Treasurer / CFO</small><em>Finance · reports directly to the President</em></span></div></div>
         <div class="org-line" aria-hidden="true"></div>
         <div class="dept-grid">${depts}</div>
       </div>`;
@@ -1070,7 +1267,7 @@
 
   function fmtMailTime(iso, long = false) {
     const d = U.toDate(iso);
-    const sameDay = d.toDateString() === new Date().toDateString();
+    const sameDay = d.toDateString() === D.now().toDateString();
     if (sameDay && !long) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     const date = d.toLocaleDateString(undefined, { weekday: long ? 'short' : undefined, month: 'short', day: 'numeric' });
     return long ? `${date}, ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : date;
@@ -1173,7 +1370,7 @@
     const people = S.state.people;
     return [
       { id: 'g:all', label: 'All staff', sub: `Everyone at Eden Valley · ${people.length} people`, ids: people.map((p) => p.id) },
-      { id: 'g:leadership', label: 'Leadership', sub: 'President and department heads', ids: people.filter((p) => p.role !== 'staff').map((p) => p.id) },
+      { id: 'g:leadership', label: 'Leadership', sub: 'President, executives and department heads', ids: people.filter((p) => p.role !== 'staff').map((p) => p.id) },
       ...S.state.departments.map((d) => {
         const ids = people.filter((p) => p.department === d.id).map((p) => p.id);
         return { id: 'g:' + d.id, label: `${d.name} team`, sub: `${ids.length} people`, ids };
@@ -1304,7 +1501,7 @@
       return `<tr>
         <td class="ac-person">${avatar(p, 'sm')}<span><b>${esc(p.name)}${a.admin ? ' <span class="admin-tag">Admin</span>' : ''}</b><small>${esc(p.title)}</small></span></td>
         <td class="ac-email">${esc(a.email)}</td>
-        <td class="ac-dept">${p.role === 'president' ? 'Leadership' : esc(deptName(p.department))}</td>
+        <td class="ac-dept">${['president', 'executive'].includes(p.role) ? 'Leadership' : esc(deptName(p.department))}</td>
         <td class="ac-status">${accountStatus(a)}</td>
         <td class="ac-last">${a.lastSignIn ? esc(U.timeAgo(a.lastSignIn)) : '<span class="muted">Never</span>'}</td>
         <td class="ac-actions">${self ? '<span class="muted">This is you</span>' : `
@@ -1474,7 +1671,8 @@
       const x = S.slipping().find((y) => y.department.id === p.department);
       return { subject: `Checking in on ${deptName(p.department)}`, body: `Hi ${first},\n\nI noticed ${deptName(p.department)} could use some attention this week:\n${(x ? x.reasons : ['Scores have dipped']).map((r) => '• ' + r).join('\n')}\n\nCould you reply with what's getting in the way and one or two steps you plan to take? Let me know if you need help.\n\nThank you!` };
     }
-    return { subject: `Reminder: ${p.role === 'head' ? 'department' : 'weekly'} report`, body: `Hi ${first},\n\nA friendly reminder to submit your ${p.role === 'head' ? 'department' : 'weekly'} report for the week of ${fmtDate(thisWeek())}.\n\nThank you!` };
+    const kindName = p.role === 'executive' ? 'consolidated' : p.role === 'head' ? 'department' : 'weekly';
+    return { subject: `Reminder: ${kindName} report`, body: `Hi ${first},\n\nA friendly reminder to submit your ${kindName} report for the week of ${fmtDate(thisWeek())}.\n\nThank you!` };
   }
   function remind(personId, kind = 'report') {
     const p = S.person(personId);
@@ -1483,9 +1681,10 @@
     U.toast(`Reminder emailed to ${p.name}.`);
   }
   function remindAll(kind) {
-    const heads = kind === 'numbers' ? S.numbersMissing().map((d) => d.head)
-      : kind === 'slipping' ? S.slipping().map((x) => x.department.head)
-      : S.state.departments.filter((d) => !['submitted', 'reviewed'].includes(findReport(d.head, 'department')?.status)).map((d) => d.head);
+    const ids = myDepts();
+    const heads = kind === 'numbers' ? S.numbersMissing().filter((d) => ids.includes(d.id)).map((d) => d.head)
+      : kind === 'slipping' ? S.slipping().filter((x) => ids.includes(x.department.id)).map((x) => x.department.head)
+      : S.state.departments.filter((d) => ids.includes(d.id) && !reportIn(d.head, 'department')).map((d) => d.head);
     heads.forEach((id) => { const p = S.person(id); if (p) S.sendMail({ to: [p.id], ...reminderMail(p, kind) }); });
     U.toast(`${heads.length} reminder${heads.length === 1 ? '' : 's'} emailed.`);
   }

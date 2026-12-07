@@ -16,7 +16,7 @@
   function fmtValue(n, unit) {
     const num = Number(n);
     if (unit === '$') {
-      return '$' + num.toLocaleString(undefined, { maximumFractionDigits: num < 20 ? 2 : 0 });
+      return '$' + num.toLocaleString(undefined, num < 20 && !Number.isInteger(num) ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 });
     }
     if (unit === '%') return num.toLocaleString() + '%';
     if (unit === '/ 5') return num.toLocaleString() + ' / 5';
@@ -29,7 +29,7 @@
   const fmtLongDate = (d) => d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
   function timeAgo(iso) {
-    const diff = (Date.now() - toDate(iso).getTime()) / 1000;
+    const diff = (window.EVData.nowMs() - toDate(iso).getTime()) / 1000;
     if (diff < 60) return 'just now';
     if (diff < 3600) return Math.floor(diff / 60) + ' min ago';
     if (diff < 86400) return Math.floor(diff / 3600) + ' h ago';
@@ -116,14 +116,14 @@
     education: 'cap', lifestyle: 'heartPulse', agriculture: 'sprout', market: 'cart',
     hr: 'team', marketing: 'megaphone', administration: 'gear', plant: 'building', finance: 'coins'
   };
-  const personColor = (p) => (p.role === 'president' ? '#124A2B' : DEPT_COLOR[p.department] || '#1E7A3E');
+  const personColor = (p) => (['president', 'executive'].includes(p.role) ? '#124A2B' : DEPT_COLOR[p.department] || '#1E7A3E');
   const initials = (p) => p.name.replace(/^Dr\.\s+/, '').split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
 
   const avatar = (p, size = '') => p
     ? `<span class="avatar ${size}" style="--av:${personColor(p)}" aria-hidden="true">${esc(initials(p))}</span>`
     : '';
 
-  const roleLabel = (p) => (p.role === 'president' ? 'President' : p.role === 'head' ? 'Department head' : 'Staff');
+  const roleLabel = (p) => (p.role === 'president' ? 'President' : p.role === 'executive' ? 'Executive' : p.role === 'head' ? 'Department head' : 'Staff');
 
   // ---------- Status ----------
   const STATUS = {

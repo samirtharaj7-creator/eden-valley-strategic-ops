@@ -16,11 +16,13 @@
   // Planned work is the average task progress within each objective.
   const implementation=id=>avg(state.tasks.filter(t=>t.objective===id).map(t=>Number(t.progress)||0));
   // Outcomes compare the current value with the baseline-to-target span, including decreasing targets.
-  const kpiAchievement=k=>k.target===k.baseline?(k.current===k.target?100:0):clamp((k.current-k.baseline)/(k.target-k.baseline)*100);
-  const outcome=id=>avg(state.kpis.filter(k=>k.objective===id).map(kpiAchievement));
+  const kpiAchievement=k=>k.pending?null:k.target===k.baseline?(k.current===k.target?100:0):clamp((k.current-k.baseline)/(k.target-k.baseline)*100);
+  // Measures still waiting for an approved target are left out; an objective with none scored has no outcome yet.
+  const outcome=id=>{const ks=state.kpis.filter(k=>k.objective===id&&!k.pending);return ks.length?avg(ks.map(kpiAchievement)):null;};
+  const avgKnown=xs=>avg(xs.filter(x=>x!==null&&x!==undefined));
   const departmentMetrics=id=>{
     const os=state.objectives.filter(o=>o.department===id);
-    return {implementation:avg(os.map(o=>implementation(o.id))),outcome:avg(os.map(o=>outcome(o.id)))};
+    return {implementation:avg(os.map(o=>implementation(o.id))),outcome:avgKnown(os.map(o=>outcome(o.id)))};
   };
   // Equal department weights prevent larger departments from dominating the institution score.
   const institutionMetrics=()=>({implementation:avg(state.departments.map(d=>departmentMetrics(d.id).implementation)),outcome:avg(state.departments.map(d=>departmentMetrics(d.id).outcome))});
@@ -36,24 +38,28 @@
   }
   function save(){syncSnapshots();(()=>{try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}})();}
   function init(){
-    try {const value=JSON.parse(localStorage.getItem(KEY));state=value&&value.version===2&&Array.isArray(value.tasks)?value:EVData.seed();}
+    try {const value=JSON.parse(localStorage.getItem(KEY));state=value&&value.version===3&&Array.isArray(value.tasks)?value:EVData.seed();}
     catch(_){state=EVData.seed();}
     migrate();save();return state;
   }
   function reset(){state=EVData.seed();migrate();save();}
-  function setUser(id){if(person(id)){state.currentUser=id;save();if(session())keepSession(id);}}
-  const canSeeDepartment=id=>user().role==='president'||user().department===id;
-  const visibleTasks=()=>state.tasks.filter(t=>user().role==='president'?person(t.owner)?.role==='head':user().role==='head'?objective(t.objective)?.department===user().department:t.owner===user().id);
+  function setUser(id){if(person(id)){let had=false;try{had=!!(sessionStorage.getItem(SKEY)||localStorage.getItem(SKEY));}catch(_){}state.currentUser=id;save();if(had)keepSession(id);}}
+  // Executives oversee several departments; the Treasurer / CFO reports straight to the President.
+  const oversees=(p=user())=>p&&p.role==='executive'?(p.oversees||[]):[];
+  const executiveOf=deptId=>person(department(deptId)?.executive)||null;
+  const reportsTo=p=>p.role==='staff'?person(department(p.department)?.head):p.role==='head'?(executiveOf(p.department)||state.people.find(x=>x.role==='president')):p.role==='executive'?state.people.find(x=>x.role==='president'):null;
+  const canSeeDepartment=id=>user().role==='president'||oversees().includes(id)||user().department===id;
+  const visibleTasks=()=>state.tasks.filter(t=>user().role==='president'?person(t.owner)?.role==='head':user().role==='executive'?oversees().includes(objective(t.objective)?.department):user().role==='head'?objective(t.objective)?.department===user().department:t.owner===user().id);
   const canSeeTask=t=>visibleTasks().some(x=>x.id===t.id);
   const canEditTask=t=>canSeeTask(t)&&user().role!=='president' || (user().role==='president'&&canSeeTask(t));
   function assignees(objectiveId){
     const o=objective(objectiveId);if(!o)return [];
-    if(user().role==='president')return state.people.filter(p=>p.role==='head'&&p.department===o.department);
+    if(user().role==='president'||oversees().includes(o.department))return state.people.filter(p=>p.role==='head'&&p.department===o.department);
     if(user().role==='head'&&o.department===user().department)return state.people.filter(p=>p.department===o.department);
     if(user().role==='staff'&&o.department===user().department)return [user()];
     return [];
   }
-  function allowedObjectives(){return state.objectives.filter(o=>user().role==='president'||o.department===user().department);}
+  function allowedObjectives(){return state.objectives.filter(o=>user().role==='president'||oversees().includes(o.department)||o.department===user().department);}
   function addTask(fields){
     const o=objective(fields.objective), permitted=assignees(fields.objective).some(p=>p.id===fields.owner);
     if(!o||!permitted||!fields.title.trim()||!fields.startDate||!fields.dueDate||fields.dueDate<fields.startDate)throw Error('Check the task title, assignment, and dates.');
@@ -65,7 +71,7 @@
     const n=clamp(Number(progress));t.progress=statusValue==='completed'?100:n;
     t.status=t.progress===100?'completed':statusValue==='not started'?'not started':'in progress';
     t.completedAt=t.status==='completed'?EVData.day(0):null;
-    if(note.trim())t.notes.push({author:user().id,text:note.trim(),at:new Date().toISOString()});
+    if(note.trim())t.notes.push({author:user().id,text:note.trim(),at:EVData.now().toISOString()});
     save();
   }
   function updateKpi(id,value){
@@ -73,29 +79,29 @@
     const n=Number(value);if(!Number.isFinite(n))throw Error('Enter a valid number.');
     k.current=n;k.history[k.history.length-1]=n;save();
   }
-  const reportType=()=>user().role==='head'?'department':user().role==='staff'?'staff':null;
-  const canSeeReport=r=>user().role==='president'?r.type==='department':user().role==='head'?r.department===user().department:r.type==='staff'&&r.author===user().id;
-  const canReviewReport=r=>r.status==='submitted'&&(user().role==='president'?r.type==='department':user().role==='head'&&r.type==='staff'&&r.department===user().department);
+  const reportType=()=>user().role==='head'?'department':user().role==='staff'?'staff':user().role==='executive'?'executive':null;
+  const canSeeReport=r=>user().role==='president'?r.type!=='staff':user().role==='executive'?(r.type==='executive'&&r.author===user().id)||(r.type==='department'&&oversees().includes(r.department)):user().role==='head'?r.department===user().department:r.type==='staff'&&r.author===user().id;
+  const canReviewReport=r=>r.status==='submitted'&&(user().role==='president'?r.type==='executive'||(r.type==='department'&&!department(r.department)?.executive):user().role==='executive'?r.type==='department'&&oversees().includes(r.department):user().role==='head'&&r.type==='staff'&&r.department===user().department);
   function upsertReport(fields,submit){
     const type=reportType();if(!type)throw Error('This role cannot write reports.');
     const week=EVData.monday(),existing=state.reports.find(r=>r.type===type&&r.author===user().id&&r.week===week);
     if(existing&&existing.status==='reviewed')throw Error('This report has already been reviewed.');
     const content={accomplishments:fields.accomplishments.trim(),challenges:fields.challenges.trim(),nextPlan:fields.nextPlan.trim(),helpNeeded:fields.helpNeeded.trim()};
     if(submit&&(!content.accomplishments||!content.nextPlan))throw Error('Accomplishments and next week’s plan are required to submit.');
-    const stamp=submit?{submittedAt:new Date().toISOString()}:{};
+    const stamp=submit?{submittedAt:EVData.now().toISOString()}:{};
     if(existing){Object.assign(existing,content,{status:submit?'submitted':'draft'},stamp);}
-    else state.reports.unshift({id:'r'+state.nextId++,type,department:user().department,author:user().id,week,status:submit?'submitted':'draft',...content,...stamp,reviewComment:'',reviewer:null});
+    else state.reports.unshift({id:'r'+state.nextId++,type,department:type==='executive'?null:user().department,author:user().id,week,status:submit?'submitted':'draft',...content,...stamp,reviewComment:'',reviewer:null});
     save();
   }
   function reviewReport(id,comment){
     const r=byId('reports',id);if(!r||!canReviewReport(r))throw Error('This report cannot be reviewed.');
     if(!comment.trim())throw Error('Add a review comment.');
-    r.status='reviewed';r.reviewComment=comment.trim();r.reviewer=user().id;r.reviewedAt=new Date().toISOString();save();
+    r.status='reviewed';r.reviewComment=comment.trim();r.reviewer=user().id;r.reviewedAt=EVData.now().toISOString();save();
   }
-  const channels=()=>state.channels.filter(c=>user().role==='president'?c.id==='leadership':user().role==='head'?c.id==='leadership'||c.id===user().department:c.id===user().department);
+  const channels=()=>state.channels.filter(c=>user().role==='president'?c.id==='leadership':user().role==='executive'?c.id==='leadership'||oversees().includes(c.id):user().role==='head'?c.id==='leadership'||c.id===user().department:c.id===user().department);
   function postMessage(channel,text){
     if(!channels().some(c=>c.id===channel)||!text.trim())throw Error('Choose a channel and enter a message.');
-    state.messages.push({id:'m'+state.nextId++,channel,author:user().id,text:text.trim(),at:new Date().toISOString()});save();
+    state.messages.push({id:'m'+state.nextId++,channel,author:user().id,text:text.trim(),at:EVData.now().toISOString()});save();
   }
   const history=id=>{
     const weeks=[...new Set(state.snapshots.map(s=>s.week))].sort().slice(-8);
@@ -125,13 +131,13 @@
       state.departments.forEach((d,i)=>{
         const head=d.head,vals=Object.fromEntries(state.kpis.filter(k=>k.department===d.id).map(k=>[k.id,k.current]));
         const book={[prev]:{by:head,at:prev+'-28T16:00:00.000Z',values:vals}};
-        if(i%2===0)book[cur]={by:head,at:EVData.day(-Math.min(3,new Date().getDate()-1))+'T15:30:00.000Z',values:vals};
+        if(i%2===0)book[cur]={by:head,at:EVData.day(-Math.min(3,EVData.now().getDate()-1))+'T15:30:00.000Z',values:vals};
         state.monthly[d.id]=book;
       });
     }
     if(!state.quarterly){
       state.quarterly={};
-      state.departments.forEach((d,i)=>{const now=departmentPerformance(d.id);state.quarterly[d.id]=[.42,.63,.84].map((f,j)=>Math.max(0,Math.round(now*f+((i+j)%3-1)*3)));});
+      state.departments.forEach((d,i)=>{const now=departmentPerformance(d.id);state.quarterly[d.id]=[.78,.86,.93].map((f,j)=>Math.max(0,Math.round(now*f+((i+j)%3-1)*3)));});
     }
   }
   const account=id=>state.accounts[id];
@@ -158,7 +164,7 @@
       if(a.failed>=5){a.failed=0;a.lockedUntil=Date.now()+60000;save();throw Error('Too many tries. Please wait 60 seconds and try again.');}
       save();throw Error(wrong);
     }
-    a.failed=0;a.lockedUntil=0;a.lastSignIn=new Date().toISOString();state.currentUser=hit.id;save();
+    a.failed=0;a.lockedUntil=0;a.lastSignIn=EVData.now().toISOString();state.currentUser=hit.id;save();
     return hit.id;
   }
   function checkNewPassword(next,confirm){
@@ -252,7 +258,7 @@
     if(!subject&&!body)throw Error('Write a subject or a message before sending.');
     const existing=threadId&&thread(threadId);
     const id='e'+state.nextId++;
-    const m={id,thread:existing?threadId:id,from:me,to:recipients,subject:subject||'(no subject)',body,at:new Date().toISOString()};
+    const m={id,thread:existing?threadId:id,from:me,to:recipients,subject:subject||'(no subject)',body,at:EVData.now().toISOString()};
     state.mail.push(m);
     // A reply brings an archived conversation back to each recipient's inbox.
     if(existing)recipients.forEach(r=>{delete mailbox(r).archived[threadId];});
@@ -261,12 +267,12 @@
 
   // ================= Overall performance (framework view) =================
   // One number per objective, department and institution: the average of planned work done and results reached.
-  const objectivePerformance=id=>(implementation(id)+outcome(id))/2;
+  const objectivePerformance=id=>{const o=outcome(id);return o===null?implementation(id):(implementation(id)+o)/2;};
   const departmentPerformance=id=>{const m=departmentMetrics(id);return (m.implementation+m.outcome)/2;};
   const institutionPerformance=()=>avg(state.departments.map(d=>departmentPerformance(d.id)));
   const pillarPerformance=id=>avg(state.objectives.filter(o=>o.pillar===id).map(o=>objectivePerformance(o.id)));
   function quarters(){
-    const now=new Date(),q=Math.floor(now.getMonth()/3),y=now.getFullYear();
+    const now=EVData.now(),q=Math.floor(now.getMonth()/3),y=now.getFullYear();
     return [3,2,1,0].map(back=>{let qq=q-back,yy=y;while(qq<0){qq+=4;yy--;}return {label:'Q'+(qq+1),year:yy};});
   }
   function quarterTrend(deptId){
@@ -275,8 +281,8 @@
     return quarters().map((q,i)=>({...q,value:i<3?past[i]:live}));
   }
   // ================= Monthly numbers (entered by department heads) =================
-  const monthKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-  const prevMonthKey=()=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return monthKey(d);};
+  const monthKey=(d=EVData.now())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+  const prevMonthKey=()=>{const d=EVData.now();d.setDate(1);d.setMonth(d.getMonth()-1);return monthKey(d);};
   const monthLabel=key=>{const [y,m]=key.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('en-US',{month:'long',year:'numeric'});};
   const monthName=key=>{const [y,m]=key.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('en-US',{month:'long'});};
   const monthEntry=(dept,key=monthKey())=>state.monthly?.[dept]?.[key]||null;
@@ -290,7 +296,7 @@
     const book=(state.monthly[dept]=state.monthly[dept]||{});
     const isNew=!book[key];
     const latest=Object.keys(book).concat(key).sort().pop();
-    book[key]={by:user().id,at:new Date().toISOString(),values:clean};
+    book[key]={by:user().id,at:EVData.now().toISOString(),values:clean};
     // Only the most recent month moves the live figures.
     if(key===latest)ks.forEach(k=>{k.current=clean[k.id];if(isNew){k.history.push(clean[k.id]);if(k.history.length>8)k.history.shift();}else k.history[k.history.length-1]=clean[k.id];});
     save();
@@ -305,21 +311,25 @@
     const s=((m.implementation-m.outcome)/2)*(.55+.15*i);
     return {value,implementation:clamp(value+s),outcome:clamp(value-s)};
   }
-  // A department is slipping when it is below last quarter, under 50% overall, or a measure is far behind.
+  // A department is slipping when it is below last quarter, under 40% overall, or a measure is far behind.
   function slipping(){
     return state.departments.map(d=>{
       const reasons=[];
       const t=quarterTrend(d.id),qc=t[3].value-t[2].value;
       if(qc<0)reasons.push(`Down ${Math.abs(Math.round(qc))} points on last quarter`);
       const now=t[3].value;
-      if(now<50)reasons.push(`Overall performance ${Math.round(now)}%, below 50%`);
-      const behind=state.kpis.filter(k=>k.department===d.id&&kpiAchievement(k)<45);
+      if(now<40)reasons.push(`Overall performance ${Math.round(now)}%, below 40%`);
+      const behind=state.kpis.filter(k=>k.department===d.id&&!k.pending&&kpiAchievement(k)<45);
       if(behind.length)reasons.push(`${behind.length===1?`“${behind[0].name}”`:behind.length+' measures'} under 45% of the way to target`);
       return {department:d,reasons};
     }).filter(x=>x.reasons.length);
   }
 
-  window.EVStore={init,reset,save,setUser,get state(){return state;},user,person,department,objective,pillar,byId,implementation,kpiAchievement,outcome,departmentMetrics,institutionMetrics,isOverdue,status,visibleTasks,canSeeTask,canEditTask,canSeeDepartment,assignees,allowedObjectives,addTask,updateTask,updateKpi,reportType,canSeeReport,canReviewReport,upsertReport,reviewReport,channels,postMessage,history,
+  // Q1 deliverables (month 0 = January, 1 = February, 2 = March) and how many are complete.
+  const deliverables=(dept,month)=>state.tasks.filter(t=>objective(t.objective)?.department===dept&&typeof t.month==='number'&&(month===undefined||t.month===month));
+  const doneCount=ts=>({done:ts.filter(t=>t.status==='completed').length,total:ts.length});
+
+  window.EVStore={deliverables,doneCount,oversees,executiveOf,reportsTo,init,reset,save,setUser,get state(){return state;},user,person,department,objective,pillar,byId,implementation,kpiAchievement,outcome,departmentMetrics,institutionMetrics,isOverdue,status,visibleTasks,canSeeTask,canEditTask,canSeeDepartment,assignees,allowedObjectives,addTask,updateTask,updateKpi,reportType,canSeeReport,canReviewReport,upsertReport,reviewReport,channels,postMessage,history,
     DEMO_PASSWORD,account,isAdmin,signIn,changePassword,resetPassword,setActive,addPerson,startSession,endSession,session,
     objectivePerformance,departmentPerformance,institutionPerformance,pillarPerformance,quarters,quarterTrend,
     monthKey,prevMonthKey,monthLabel,monthName,monthEntry,numbersMissing,canEnterNumbers,saveMonthly,quarterDetail,slipping,

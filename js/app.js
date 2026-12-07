@@ -15,7 +15,8 @@
   const $ = (sel) => document.querySelector(sel);
   const me = () => S.user();
   const deptName = (id) => S.department(id)?.name || '';
-  const homeDash = () => (me().role === 'president' ? '#dashboard' : '#dashboard-' + me().department);
+  const isLeader = () => ['president', 'executive'].includes(me().role);
+  const homeDash = () => (isLeader() ? '#dashboard' : '#dashboard-' + me().department);
 
   // ---------- Routing (plain hashes only) ----------
   const ROUTES = {
@@ -23,7 +24,7 @@
     dashboard: { label: 'Dashboard', icon: 'dashboard', view: (sub) => V.dashboard(sub) },
     tasks: { label: 'Tasks', icon: 'tasks', view: () => V.tasks() },
     reports: { label: 'Weekly reports', short: 'Reports', icon: 'reports', view: () => V.reports() },
-    strategy: { label: 'Strategy', icon: 'strategy', view: () => V.strategy() },
+    strategy: { label: 'Strategic direction', short: 'Direction', icon: 'strategy', view: (sub) => V.strategy(sub) },
     mail: { label: 'Mail', icon: 'mail', view: (sub) => V.mail(sub) },
     chat: { label: 'Team chat', icon: 'chat', view: () => V.chat() },
     team: { label: 'Team', icon: 'team', view: () => V.team() },
@@ -70,7 +71,7 @@
         <button type="button" class="side-link" data-action="sign-out">${icon('logout')}Sign out</button>
         <button type="button" class="side-link" data-action="tour-start">${icon('play')}Guided demo</button>
         <button type="button" class="side-link" data-action="reset">${icon('refresh')}Reset demo data</button>
-        <p class="sample-note">${icon('eye')}Sample data, saved in this browser only. All names are fictional.</p>
+        <p class="sample-note">${icon('eye')}Sample data for the 2027 planning cycle, shown as of a sample date: January 29, 2027. Saved in this browser only; all names are fictional.</p>
       </div>`;
   }
 
@@ -78,8 +79,10 @@
   function topbar(route, sub) {
     const crumbs = [`<a href="#home">Home</a>`];
     if (route !== 'home') {
-      if (route === 'dashboard' && sub && me().role === 'president') {
+      if (route === 'dashboard' && sub && isLeader()) {
         crumbs.push(`<a href="#dashboard">Dashboard</a>`, `<span aria-current="page">${esc(deptName(sub))}</span>`);
+      } else if (route === 'strategy' && sub && S.department(sub)) {
+        crumbs.push(`<a href="#strategy-all">Strategic direction</a>`, `<span aria-current="page">${esc(deptName(sub))}</span>`);
       } else {
         crumbs.push(`<span aria-current="page">${ROUTES[route].label}</span>`);
       }
@@ -117,7 +120,7 @@
       body: `<div class="sheet-list">
         <a href="#mail" data-close>${icon('mail')}Mail${badge(b.mail)}</a>
         <a href="#chat" data-close>${icon('chat')}Team chat${badge(b.chat)}</a>
-        <a href="#strategy" data-close>${icon('strategy')}Strategy</a>
+        <a href="#strategy" data-close>${icon('strategy')}Strategic direction</a>
         <a href="#team" data-close>${icon('team')}Team</a>
         ${S.isAdmin() ? `<a href="#accounts" data-close>${icon('shield')}Accounts</a>` : ''}
         <button type="button" data-action="account">${icon('user')}My account</button>
@@ -171,14 +174,15 @@
     if (!channel) return;
     const id = me().id;
     U.ui.seen[id] = U.ui.seen[id] || {};
-    U.ui.seen[id][channel] = new Date().toISOString();
+    U.ui.seen[id][channel] = window.EVData.now().toISOString();
     U.saveUi();
   }
 
   // ---------- Person picker (welcome screen and dialog) ----------
   const ROLE_CARDS = [
-    ['president', 'President', 'Sees the whole institution, every department’s results and the department heads’ weekly reports.', 'dashboard'],
-    ['head', 'Department head', 'Runs one department: delegates to staff, tracks its measures and reports to the President.', 'team'],
+    ['president', 'President', 'Sees the whole institution and every department’s results; reviews the executives’ consolidated reports and Finance’s report.', 'dashboard'],
+    ['executive', 'Executive', 'Oversees several departments (General VP / COO, VP for Development & Advancement or Assistant to President) and reports to the President.', 'strategy'],
+    ['head', 'Department head', 'Runs one department: delegates to staff, tracks its measures and reports to its executive.', 'team'],
     ['staff', 'Staff member', 'Works on assigned tasks, updates progress and writes a weekly report.', 'tasks']
   ];
 
@@ -189,6 +193,14 @@
           <button type="button" class="role-card" data-pick-role="${id}">
             <span class="rc-ic">${icon(ic)}</span><b>${title}</b><span>${text}</span>${icon('arrow', 'rc-go')}
           </button>`).join('')}</div>
+      </div>`;
+    }
+    if (step === 'exec') {
+      return `<div class="picker" data-step="exec">
+        <button type="button" class="back-link" data-pick-back="role">← Back</button>
+        <h3>Which executive?</h3>
+        <div class="person-picks">${S.state.people.filter((p) => p.role === 'executive').map((p) => `
+          <button type="button" class="person-pick" data-pick-person="${p.id}">${avatar(p)}<span><b>${esc(p.name)}</b><small>${esc(p.title)} · ${esc((p.oversees || []).map(deptName).join(', '))}</small></span></button>`).join('')}</div>
       </div>`;
     }
     if (step === 'dept') {
@@ -356,7 +368,7 @@
     const u = me();
     const items = [];
     nav().forEach((k) => items.push({ kind: 'Page', label: ROUTES[k].label, attrs: `data-go="${k === 'dashboard' ? homeDash() : '#' + k}"` }));
-    if (u.role === 'president') S.state.departments.forEach((d) => items.push({ kind: 'Dashboard', label: d.name, attrs: `data-go="#dashboard-${d.id}"` }));
+    if (isLeader()) S.state.departments.filter((d) => S.canSeeDepartment(d.id)).forEach((d) => items.push({ kind: 'Dashboard', label: d.name, attrs: `data-go="#dashboard-${d.id}"` }));
     S.visibleTasks().forEach((t) => items.push({ kind: 'Task', label: t.title, extra: deptName(S.objective(t.objective).department), attrs: `data-action="open-task" data-id="${esc(t.id)}"` }));
     S.state.objectives.forEach((o) => items.push({ kind: 'Objective', label: o.title, extra: deptName(o.department), attrs: `data-action="open-objective" data-dept="${esc(o.department)}"` }));
     S.state.kpis.filter((k) => S.canSeeDepartment(k.department)).forEach((k) => items.push({ kind: 'Measure', label: k.name, extra: deptName(k.department), attrs: `data-go="#dashboard-${k.department}"` }));
@@ -410,23 +422,27 @@
   // ---------- Guided demo ----------
   const TOUR = [
     { who: 'daniel', hash: '#dashboard', target: '.score-row', title: 'The President’s view',
-      text: 'Dr. Reyes sees the whole institution: how much planned work is done, whether results are moving, and which department reports are in.' },
+      text: 'Dr. Reyes sees the whole institution: how much planned work is done, whether results are moving, and which reports are in.' },
     { who: 'daniel', hash: '#dashboard-lifestyle', target: '.kpi-grid', title: 'One department up close',
-      text: 'Each department has its own dashboard with its own measures and objectives. Here is the Lifestyle Center.' },
+      text: 'Each department has its own dashboard with its own measures and Q1 priorities. Here is the Lifestyle Center.' },
+    { who: 'daniel', hash: '#strategy-lifestyle', target: '.sd-plan', title: 'Strategic direction',
+      text: 'Every department’s purpose, Q1 plan and measures, laid out like the framework document. January deliverables belong to the director; February and March go to the team.' },
     { who: 'daniel', hash: '#tasks', target: '.dialog', title: 'Delegate to a department head',
       text: 'The President assigns a responsibility to the Lifestyle Center director. We filled in the form; select Create task.',
-      open: () => V.openNewTask({ objective: 'o1', owner: 'grace', title: 'Plan spring guest open house', description: 'Prepare a one-day open house to raise spring enrollment.' }) },
+      open: () => V.openNewTask({ objective: 'o1', owner: 'grace', title: 'Brief leadership on the outcome pilot', description: 'Share the plan for the February admission and discharge pilot with the leadership team.' }) },
     { who: 'grace', hash: '#tasks', target: '.dialog', title: 'The director delegates further',
       text: 'Grace Mendez breaks the work down and assigns a supporting task to Jonah on her team. Select Create task.',
-      open: () => V.openNewTask({ objective: 'o1', owner: 'jonah', title: 'Prepare open house welcome packets', description: 'Print schedules and guest information for open house visitors.' }) },
+      open: () => V.openNewTask({ objective: 'o1', owner: 'jonah', title: 'Print pilot assessment forms', description: 'Print and file the admission and discharge forms for the February session.' }) },
     { who: 'jonah', hash: '#tasks', target: '.card.flush, .board', title: 'Staff complete the work',
-      text: 'Jonah opens “Prepare open house welcome packets” and selects Mark complete. Watch the department’s implementation go up.' },
+      text: 'Jonah opens “Print pilot assessment forms” and selects Mark complete. Watch the department’s implementation go up.' },
     { who: 'jonah', hash: '#reports', tab: 'mine', target: '.grid-report form', title: 'Weekly report',
       text: 'Jonah writes a short weekly report for his department head. Fill in the two required boxes and select Submit report.' },
     { who: 'grace', hash: '#reports', tab: 'review', target: '.grid-report', title: 'Review, then report up',
-      text: 'Grace reviews her team’s reports, then opens “My department report”. Its numbers are filled in for her. She submits it to the President.' },
+      text: 'Grace reviews her team’s reports, then opens “My department report”. Its numbers are filled in for her. She submits it to Jonathan Pierce, the General VP / COO.' },
+    { who: 'jonathan', hash: '#reports', tab: 'review', target: '.grid-report', title: 'The executive consolidates',
+      text: 'Jonathan reviews the department reports from Education, Lifestyle Center and Administration, then sends one consolidated report to the President from “My consolidated report”.' },
     { who: 'daniel', hash: '#reports', tab: 'review', target: '.grid-report', title: 'The President closes the loop',
-      text: 'Dr. Reyes reviews the department report. Back on the dashboard, the progress already reflects this week’s work.' }
+      text: 'Dr. Reyes reviews the executives’ consolidated reports and the Treasurer / CFO’s report. Back on the dashboard, the progress already reflects this week’s work.' }
   ];
 
   function startTour() {
@@ -502,7 +518,7 @@
     if (roleBtn) {
       const role = roleBtn.dataset.pickRole;
       if (role === 'president') choosePerson('daniel');
-      else pickerHost(roleBtn).innerHTML = pickerHtml('dept', role);
+      else pickerHost(roleBtn).innerHTML = pickerHtml(role === 'executive' ? 'exec' : 'dept', role);
       focusPicker(roleBtn);
       return;
     }
@@ -553,7 +569,7 @@
         break;
       }
       case 'report-download':
-        window.EVReport.download(Number(el.dataset.q)).then((r) => { if (r === 'saved') U.toast('Board report downloaded. Open it to print or send.'); }).catch(() => U.toast('The download didn’t start. Please try again.', 'error'));
+        window.EVReport.download(Number(el.dataset.q)).then((r) => { if (r === 'saved') U.toast('President’s report downloaded. Open it to print or send.'); }).catch(() => U.toast('The download didn’t start. Please try again.', 'error'));
         break;
       case 'scroll-followup': {
         const fu = document.getElementById('home-followup');
@@ -612,8 +628,8 @@
       case 'clear-filters': VS.filters = { department: '', status: '', pillar: '', owner: '' }; render(); break;
       case 'report-tab': VS.reportTab = el.dataset.tab; U.closeDialog(false); go('#reports'); break;
       case 'channel': VS.channel = el.dataset.id; U.closeDialog(false); go('#chat'); break;
-      case 'strategy-dept': VS.strategyDept = el.dataset.dept; render(); break;
-      case 'open-objective': VS.strategyDept = el.dataset.dept; go('#strategy'); break;
+      case 'strategy-dept': VS.strategyDept = el.dataset.dept; go(el.dataset.dept ? '#strategy-' + el.dataset.dept : '#strategy-all'); break;
+      case 'open-objective': VS.strategyDept = el.dataset.dept; go('#strategy-' + el.dataset.dept); break;
       case 'tour-start': U.closeDialog(false); startTour(); break;
       case 'tour-next': U.ui.tour += 1; U.saveUi(); runTourStep(); break;
       case 'tour-back': U.ui.tour = Math.max(0, U.ui.tour - 1); U.saveUi(); runTourStep(); break;
