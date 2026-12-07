@@ -154,6 +154,7 @@
     document.title = `${route === 'dashboard' && sub ? deptName(sub) : route === 'mail' && sub && S.thread(sub) ? S.thread(sub).subject : ROUTES[route].label} · Eden Valley Strategic Operations`;
 
     C.mount($('#app'));
+    V.mountFramework($('#app'));
     bindSearch($('#search'), $('#search-results'));
     if (route === 'chat') {
       const box = $('#messages');

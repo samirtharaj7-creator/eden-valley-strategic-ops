@@ -5,7 +5,7 @@
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pct = (n) => Math.max(0, Math.min(100, Number(n) || 0));
-  const COLORS = { implementation: '#00647B', outcome: '#D99A1E' };
+  const COLORS = { implementation: '#1E7A3E', outcome: '#D99A1E' };
   const weekLabel = (w) => new Date(w + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
   // ---------- Trend line (placeholder, then drawn by mount) ----------

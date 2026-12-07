@@ -36,7 +36,7 @@
   }
   function save(){syncSnapshots();(()=>{try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}})();}
   function init(){
-    try {const value=JSON.parse(localStorage.getItem(KEY));state=value&&value.version===1&&Array.isArray(value.tasks)?value:EVData.seed();}
+    try {const value=JSON.parse(localStorage.getItem(KEY));state=value&&value.version===2&&Array.isArray(value.tasks)?value:EVData.seed();}
     catch(_){state=EVData.seed();}
     migrate();save();return state;
   }
@@ -118,6 +118,11 @@
     }
     if(!state.mail){const seeded=EVData.seedMail(state.people);state.mail=seeded.mail;state.mailbox=seeded.mailbox;}
     if(!state.mailbox)state.mailbox={};
+    // Earlier quarters for the framework trend; the current quarter is always live.
+    if(!state.quarterly){
+      state.quarterly={};
+      state.departments.forEach((d,i)=>{const now=departmentPerformance(d.id);state.quarterly[d.id]=[.42,.63,.84].map((f,j)=>Math.max(0,Math.round(now*f+((i+j)%3-1)*3)));});
+    }
   }
   const account=id=>state.accounts[id];
   const isAdmin=()=>!!account(state.currentUser)?.admin;
@@ -243,7 +248,24 @@
     if(existing)recipients.forEach(r=>{delete mailbox(r).archived[threadId];});
     save();return m;
   }
+
+  // ================= Overall performance (framework view) =================
+  // One number per objective, department and institution: the average of planned work done and results reached.
+  const objectivePerformance=id=>(implementation(id)+outcome(id))/2;
+  const departmentPerformance=id=>{const m=departmentMetrics(id);return (m.implementation+m.outcome)/2;};
+  const institutionPerformance=()=>avg(state.departments.map(d=>departmentPerformance(d.id)));
+  const pillarPerformance=id=>avg(state.objectives.filter(o=>o.pillar===id).map(o=>objectivePerformance(o.id)));
+  function quarters(){
+    const now=new Date(),q=Math.floor(now.getMonth()/3),y=now.getFullYear();
+    return [3,2,1,0].map(back=>{let qq=q-back,yy=y;while(qq<0){qq+=4;yy--;}return {label:'Q'+(qq+1),year:yy};});
+  }
+  function quarterTrend(deptId){
+    const past=deptId?(state.quarterly[deptId]||[0,0,0]):[0,1,2].map(i=>avg(state.departments.map(d=>(state.quarterly[d.id]||[0,0,0])[i])));
+    const live=deptId?departmentPerformance(deptId):institutionPerformance();
+    return quarters().map((q,i)=>({...q,value:i<3?past[i]:live}));
+  }
   window.EVStore={init,reset,save,setUser,get state(){return state;},user,person,department,objective,pillar,byId,implementation,kpiAchievement,outcome,departmentMetrics,institutionMetrics,isOverdue,status,visibleTasks,canSeeTask,canEditTask,canSeeDepartment,assignees,allowedObjectives,addTask,updateTask,updateKpi,reportType,canSeeReport,canReviewReport,upsertReport,reviewReport,channels,postMessage,history,
     DEMO_PASSWORD,account,isAdmin,signIn,changePassword,resetPassword,setActive,addPerson,startSession,endSession,session,
+    objectivePerformance,departmentPerformance,institutionPerformance,pillarPerformance,quarters,quarterTrend,
     threads,thread,folder,isUnread,threadUnread,unreadMail,markThreadRead,toggleStar,setArchived,sendMail,mailbox};
 })();

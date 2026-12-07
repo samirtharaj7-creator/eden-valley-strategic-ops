@@ -66,7 +66,7 @@
 
   const empty = (title, text = '') => `
     <div class="empty">
-      <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="#E6F1F3"/><path d="m21 33 7.5 7.5L44 25" fill="none" stroke="#00647B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="#E6F2E1"/><path d="m21 33 7.5 7.5L44 25" fill="none" stroke="#1E7A3E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <b>${title}</b>${text ? `<span>${text}</span>` : ''}
     </div>`;
 
@@ -188,7 +188,7 @@
         + tile('Outcome achievement', round(m.outcome) + '%', deltaHtml(delta(hist, 'outcome')), dashHref, true);
       if (u.role === 'president') {
         const inCount = S.state.departments.filter((d) => ['submitted', 'reviewed'].includes(findReport(d.head, 'department')?.status)).length;
-        tiles += tile('Department reports', `${inCount}/5`, 'In this week', '#reports');
+        tiles += tile('Department reports', `${inCount}/${S.state.departments.length}`, 'In this week', '#reports');
       } else {
         const staff = staffOf(u.department);
         const inCount = staff.filter((p) => ['submitted', 'reviewed'].includes(findReport(p.id, 'staff')?.status)).length;
@@ -278,6 +278,144 @@
 
   const legend = () => `<div class="legend"><span><i class="impl"></i>Implementation</span><span><i class="out"></i>Outcome achievement</span></div>`;
 
+  // =========================================================
+  // STRATEGIC EXECUTION FRAMEWORK (the President's dashboard)
+  // =========================================================
+  const PILLAR_ICON = { focus: 'target', innovate: 'bulb', resource: 'leaf' };
+  const RESULTS = [
+    ['education', 'Graduates', 'Graduates', 'cap'],
+    ['lifestyle', 'Total people enrolled', 'Total People Enrolled', 'heartPulse'],
+    ['agriculture', 'Agriculture growth', 'Agriculture Growth', 'sprout'],
+    ['market', 'Total product sales', 'Total Product Sales', 'cart']
+  ];
+  const signed = (n) => `${n >= 0 ? '▲' : '▼'} ${Math.abs(round(n))}%`;
+
+  function fwRow(d, side) {
+    const trend = S.quarterTrend(d.id);
+    const now = trend[3].value;
+    const change = now - trend[2].value;
+    const color = U.DEPT_COLOR[d.id];
+    const ic = `<span class="fw-ic" style="--dc:${color}">${icon(U.DEPT_ICON[d.id] || 'dashboard')}</span>`;
+    const name = `<span class="fw-name"><b>${esc(d.name)}</b><small>${esc(d.tagline || '')}</small></span>`;
+    const score = `<span class="fw-score"><b>${round(now)}%</b><span class="fw-delta ${change < 0 ? 'down' : ''}">${signed(change)}</span><span class="fw-bar"><i style="width:${Math.max(0, Math.min(100, now))}%"></i></span></span>`;
+    return `<a class="fw-dept ${side}" href="#dashboard-${d.id}" data-fw-dept aria-label="${esc(d.name)}: ${round(now)}% overall performance, ${change >= 0 ? 'up' : 'down'} ${Math.abs(round(change))} points on last quarter">
+      ${side === 'left' ? ic + name + score : score + name + ic}
+    </a>`;
+  }
+
+  function fwTrend(rows) {
+    const W = 280, H = 118, padX = 26, top = 14, base = 62;
+    const max = Math.max(100, ...rows.map((r) => r.value));
+    const x = (i) => padX + (i * (W - padX * 2)) / (rows.length - 1);
+    const y = (v) => base - (v / max) * (base - top);
+    const pts = rows.map((r, i) => `${x(i)},${y(r.value)}`).join(' ');
+    return `<svg class="fw-trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="Overall performance by quarter: ${rows.map((r) => `${r.label} ${round(r.value)}%`).join(', ')}">
+      <polygon points="${x(0)},${base} ${pts} ${x(rows.length - 1)},${base}" fill="#5DAE35" opacity=".1"/>
+      <polyline points="${pts}" fill="none" stroke="#3E8E2F" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+      ${rows.map((r, i) => `<circle cx="${x(i)}" cy="${y(r.value)}" r="${i === rows.length - 1 ? 6 : 5}" fill="${i === rows.length - 1 ? '#5DAE35' : '#3E8E2F'}" stroke="#fff" stroke-width="2"/>
+        <text x="${x(i)}" y="${base + 22}" text-anchor="middle" class="fw-q">${r.label}</text>
+        <text x="${x(i)}" y="${base + 46}" text-anchor="middle" class="fw-qv">${round(r.value)}%</text>`).join('')}
+    </svg>`;
+  }
+
+  function fwHub(value, change) {
+    const r = 128, c = 2 * Math.PI * r;
+    const pct = Math.max(0, Math.min(100, value));
+    return `<div class="fw-hub" data-fw-hub>
+      <svg class="fw-ring" viewBox="0 0 300 300" aria-hidden="true">
+        <defs><linearGradient id="fwg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8CCB4F"/><stop offset="1" stop-color="#2E8B3A"/></linearGradient></defs>
+        <circle cx="150" cy="150" r="${r}" fill="#fff" stroke="#E4F1DA" stroke-width="16"/>
+        <circle cx="150" cy="150" r="${r}" fill="none" stroke="url(#fwg)" stroke-width="16" stroke-linecap="round" stroke-dasharray="${(c * pct) / 100} ${c}" transform="rotate(-90 150 150)"/>
+      </svg>
+      <div class="fw-hub-text">
+        <span class="fw-hub-title">Institutional<br>Excellence</span>
+        <b class="fw-hub-num">${round(value)}%</b>
+        <span class="fw-hub-sub">Overall Performance</span>
+        <span class="fw-hub-delta ${change < 0 ? 'down' : ''}">${change >= 0 ? '▲ +' : '▼ '}${Math.abs(round(change))}% <small>vs. last quarter</small></span>
+      </div>
+    </div>`;
+  }
+
+  function framework() {
+    const inst = S.state.institution || {};
+    const trend = S.quarterTrend(null);
+    const now = trend[3].value;
+    const change = now - trend[2].value;
+    const ministry = S.state.departments.filter((d) => d.group !== 'support');
+    const support = S.state.departments.filter((d) => d.group === 'support');
+    const pillars = S.state.pillars.map((p) => {
+      const [a, b] = p.name.split(' for ');
+      return `<div class="fw-pillar">${icon(PILLAR_ICON[p.id] || 'strategy')}<b>${esc(a)}<br><small>for ${esc(b || 'Mission')}</small></b><strong>${round(S.pillarPerformance(p.id))}%</strong></div>`;
+    }).join('');
+    const results = RESULTS.map(([dept, kpiName, label, ic]) => {
+      const k = S.state.kpis.find((x) => x.department === dept && x.name === kpiName);
+      const value = k ? (k.unit === '$' ? fmtValue(k.current, '$') : k.unit === '%' ? `${round(k.current)}%` : Number(k.current).toLocaleString()) : '0';
+      return `<a class="fw-result" href="#dashboard-${dept}" style="--dc:${U.DEPT_COLOR[dept]}">${icon(ic)}<span>${esc(label)}</span><b>${esc(value)}</b></a>`;
+    }).join('');
+
+    return `
+      <section class="fw" aria-label="Strategic Execution Framework">
+        <header class="fw-head">
+          <span class="fw-brand">Eden Valley</span>
+          <span class="fw-divider" aria-hidden="true"></span>
+          <div><h1>Strategic Execution Framework</h1><p>From Mission to Measurable Impact</p></div>
+        </header>
+
+        <div class="fw-top">
+          <article class="fw-card fw-text"><h2>${icon('leaf')}Mission</h2><p>${esc(inst.mission || '')}</p></article>
+          <article class="fw-found"><h2>Strategic Foundations</h2><div class="fw-pillars">${pillars}</div></article>
+          <article class="fw-card fw-text"><h2>${icon('flag')}Goal</h2><p>${esc(inst.goal || '')}</p></article>
+        </div>
+
+        <div class="fw-core" data-fw-core>
+          <svg class="fw-links" data-fw-links aria-hidden="true"></svg>
+          <div class="fw-side left">${ministry.map((d) => fwRow(d, 'left')).join('')}</div>
+          ${fwHub(now, change)}
+          <div class="fw-side right">${support.map((d) => fwRow(d, 'right')).join('')}</div>
+        </div>
+
+        <div class="fw-bottom">
+          <article class="fw-card"><h2>${icon('bars')}Total Performance Trend</h2>${fwTrend(trend)}</article>
+          <article class="fw-card"><h2>${icon('team')}Institutional Results <small>(Measurable)</small></h2><div class="fw-results">${results}</div></article>
+          <article class="fw-card fw-text"><h2>${icon('trophy')}The Result</h2><p>${esc(inst.result || '')}</p></article>
+        </div>
+        <p class="fw-note">${icon('eye')}Overall performance is the average of planned work done (implementation) and results reached (outcome achievement). Select a department to open its dashboard.</p>
+      </section>`;
+  }
+
+  // Draws the connector lines from each department card to the centre ring.
+  function mountFramework(root) {
+    const core = root.querySelector('[data-fw-core]');
+    if (!core) return;
+    const draw = () => {
+      const svg = core.querySelector('[data-fw-links]');
+      const hub = core.querySelector('[data-fw-hub] .fw-ring');
+      if (!svg || !hub || getComputedStyle(svg).display === 'none') return;
+      const box = core.getBoundingClientRect();
+      const h = hub.getBoundingClientRect();
+      const cx = h.left + h.width / 2 - box.left;
+      const cy = h.top + h.height / 2 - box.top;
+      const r = (h.width / 2) * (128 / 150) + 9;
+      svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+      svg.innerHTML = [...core.querySelectorAll('[data-fw-dept]')].map((el) => {
+        const b = el.getBoundingClientRect();
+        const left = el.classList.contains('left');
+        const x1 = (left ? b.right : b.left) - box.left;
+        const y1 = b.top + b.height / 2 - box.top;
+        const x2 = x1 + (left ? 18 : -18);
+        const ang = Math.atan2(y1 - cy, x2 - cx);
+        const ex = cx + Math.cos(ang) * r;
+        const ey = cy + Math.sin(ang) * r;
+        return `<path d="M${x1} ${y1} H${x2} L${ex} ${ey}" fill="none" stroke="#7DBB4C" stroke-width="2"/><circle cx="${x2}" cy="${y1}" r="4.5" fill="#5DAE35" stroke="#fff" stroke-width="2"/><circle cx="${ex}" cy="${ey}" r="3.5" fill="#5DAE35"/>`;
+      }).join('');
+    };
+    draw();
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => { if (!document.contains(core)) { ro.disconnect(); return; } draw(); });
+      ro.observe(core);
+    }
+  }
+
   function institutionDashboard() {
     const m = S.institutionMetrics();
     const hist = S.history(null);
@@ -308,20 +446,18 @@
     }).join('');
 
     return `
-      ${pageHead('Institution dashboard', 'Strategy delivery and results across Eden Valley, 2023–2028 plan.')}
+      ${framework()}
+      <header class="block-head fw-more"><h2>Behind the numbers</h2><p class="muted">This week’s detail across all departments.</p></header>
       <section class="score-row">
         ${scoreTiles(m, hist)}
-        <a class="score link" href="#reports"><div class="score-top"><span>Department reports</span></div><b>${reportsIn}<small>/5</small></b><span class="muted">Submitted this week</span></a>
+        <a class="score link" href="#reports"><div class="score-top"><span>Department reports</span></div><b>${reportsIn}<small>/${S.state.departments.length}</small></b><span class="muted">Submitted this week</span></a>
         <a class="score link" href="#tasks"><div class="score-top"><span>Overdue tasks</span></div><b>${overdue}</b><span class="muted">Across all departments</span></a>
       </section>
       <div class="grid-2">
-        <section class="card"><div class="card-head"><h2>Implementation over time</h2>${legend()}</div>${C.trend(hist, 'Institution implementation and outcome achievement over eight weeks')}</section>
-        <section class="card"><div class="card-head"><h2>Progress by pillar</h2></div><div class="pillar-list">${pillars}</div><p class="note">Rings show implementation.</p></section>
-      </div>
-      <div class="grid-2">
-        <section class="card"><div class="card-head"><h2>Departments</h2>${legend()}</div><div class="compare">${compare}</div><p class="note">Sorted by implementation. Select a department to open its dashboard.</p></section>
+        <section class="card"><div class="card-head"><h2>Last eight weeks</h2>${legend()}</div>${C.trend(hist, 'Institution implementation and outcome achievement over eight weeks')}</section>
         <section class="card"><div class="card-head"><h2>This week’s reports</h2><a class="text-link" href="#reports">All reports</a></div><ul class="report-list">${reports}</ul></section>
-      </div>`;
+      </div>
+      <section class="card block"><div class="card-head"><h2>Departments: planned work and results</h2>${legend()}</div><div class="compare">${compare}</div><p class="note">Sorted by implementation. Select a department to open its dashboard.</p></section>`;
   }
 
   function departmentDashboard(id) {
@@ -1184,6 +1320,7 @@
     home, dashboard, tasks: tasksPage, reports: reportsPage, strategy: strategyPage, chat: chatPage, team: teamPage,
     openTask, openNewTask, openReport, openKpi, remind, forms,
     myTaskAlerts, reportBadge, chatBadge, unreadIn,
+    mountFramework,
     mail: mailPage, accounts: accountsPage, openCompose, replyTo, openAccount, openAddPerson, confirmResetPassword, showTempPassword
   };
 })();

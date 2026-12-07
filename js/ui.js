@@ -85,7 +85,20 @@
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 20.5c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>',
     userPlus: '<circle cx="10" cy="8" r="4"/><path d="M2.5 20.5c0-4 3.4-6.5 7.5-6.5 1.6 0 3.1.4 4.3 1"/><path d="M18.5 13v7M15 16.5h7"/>',
     shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
-    power: '<path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/>'
+    power: '<path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/>',
+    cap: '<path d="M2.5 9 12 4.5 21.5 9 12 13.5z"/><path d="M6.5 11v4.5c1.5 1.6 3.4 2.5 5.5 2.5s4-.9 5.5-2.5V11"/><path d="M21.5 9v5"/>',
+    heartPulse: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/><path d="M6 12h3l1.5-2.5 2.5 5 1.5-2.5H18"/>',
+    sprout: '<path d="M12 21v-9"/><path d="M12 12C12 7.5 9 5 4.5 5c0 4.5 3 7 7.5 7z"/><path d="M12 14c0-4 2.7-6.5 7.5-6.5 0 4-2.7 6.5-7.5 6.5z"/>',
+    cart: '<path d="M3 4.5h2.5l2.2 10.5h10.6l2-7.5H6.6"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
+    megaphone: '<path d="M4 10v4h3l7 4.5v-13L7 10z"/><path d="M17.5 9a4 4 0 0 1 0 6"/><path d="M7 14l1.5 5.5h2.5L10 15"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/><circle cx="12" cy="12" r="6.5"/>',
+    building: '<path d="M4 20.5V8l6-3v15.5"/><path d="M10 9h10v11.5"/><path d="M2.5 20.5h19"/><path d="M6.5 10.5h1M6.5 13.5h1M6.5 16.5h1M13 12h1M16.5 12h1M13 15h1M16.5 15h1"/>',
+    coins: '<ellipse cx="9" cy="7" rx="5.5" ry="2.5"/><path d="M3.5 7v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5V7"/><path d="M3.5 11v4c0 1.4 2.5 2.5 5.5 2.5"/><ellipse cx="15.5" cy="14.5" rx="5" ry="2.3"/><path d="M10.5 14.5v3.5c0 1.3 2.2 2.3 5 2.3s5-1 5-2.3v-3.5"/>',
+    flag: '<path d="M5 21V4"/><path d="M5 4.5h12l-2.5 4 2.5 4H5"/>',
+    target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/><path d="m15 9 5.5-5.5M17.5 3.5v3h3"/>',
+    bulb: '<path d="M9 17.5h6M10 20.5h4"/><path d="M12 3.5a6 6 0 0 0-3.5 10.9c.6.5 1 1.3 1 2.1v1h5v-1c0-.8.4-1.6 1-2.1A6 6 0 0 0 12 3.5z"/>',
+    trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H4.5v1.5A3.5 3.5 0 0 0 8 11M16 6h3.5v1.5A3.5 3.5 0 0 1 16 11"/><path d="M12 13v4M8.5 20.5h7M10 17h4l.5 3.5h-5z"/>',
+    bars: '<path d="M5 20v-6M10 20V9M15 20v-8M20 20V5"/>'
   };
 
   const icon = (name, cls = '') =>
@@ -93,10 +106,14 @@
 
   // ---------- People ----------
   const DEPT_COLOR = {
-    lifestyle: '#00647B', education: '#4585A9', farm: '#618342',
-    store: '#B07812', administration: '#5B6B73'
+    education: '#2B7FC4', lifestyle: '#D9573A', agriculture: '#4E9A2C', market: '#C7880F',
+    hr: '#7A55C9', marketing: '#B5458C', administration: '#1F7FA8', plant: '#178A7C', finance: '#9A7420'
   };
-  const personColor = (p) => (p.role === 'president' ? '#003B4A' : DEPT_COLOR[p.department] || '#00647B');
+  const DEPT_ICON = {
+    education: 'cap', lifestyle: 'heartPulse', agriculture: 'sprout', market: 'cart',
+    hr: 'team', marketing: 'megaphone', administration: 'gear', plant: 'building', finance: 'coins'
+  };
+  const personColor = (p) => (p.role === 'president' ? '#124A2B' : DEPT_COLOR[p.department] || '#1E7A3E');
   const initials = (p) => p.name.replace(/^Dr\.\s+/, '').split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
 
   const avatar = (p, size = '') => p
@@ -216,6 +233,6 @@
     esc, round, pct, fmtValue, fmtDate, fmtLongDate, toDate, timeAgo, firstName,
     icon, avatar, personColor, roleLabel, pill, pillarDot, DEPT_COLOR,
     get ui() { return ui; }, saveUi,
-    toast, openDialog, closeDialog, dialogOpen
+    toast, openDialog, closeDialog, dialogOpen, DEPT_ICON
   };
 })();
