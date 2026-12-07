@@ -539,7 +539,27 @@
       case 'new-task': V.openNewTask(); break;
       case 'open-report': V.openReport(el.dataset.id); break;
       case 'update-kpi': V.openKpi(el.dataset.id); break;
-      case 'remind': try { V.remind(el.dataset.person); render(); } catch (err) { U.toast(err.message, 'error'); } break;
+      case 'remind': try { V.remind(el.dataset.person, el.dataset.kind || 'report'); render(); } catch (err) { U.toast(err.message, 'error'); } break;
+      case 'remind-all': try { V.remindAll(el.dataset.kind); render(); } catch (err) { U.toast(err.message, 'error'); } break;
+      case 'monthly': V.openMonthly(el.dataset.month); break;
+      case 'fw-dept': V.openFwDept(el.dataset.id); break;
+      case 'fw-quarter': VS.fwQuarter = Number(el.dataset.q); render(); break;
+      case 'board-report': VS.reportQuarter = null; V.openBoardReport(); break;
+      case 'report-quarter': VS.reportQuarter = Number(el.dataset.q); V.openBoardReport(); break;
+      case 'report-print': {
+        const fr = document.querySelector('.br-preview');
+        try { fr.contentWindow.focus(); fr.contentWindow.print(); }
+        catch (_) { U.toast('Printing is blocked here. Use Download, then print the file.', 'error'); }
+        break;
+      }
+      case 'report-download':
+        window.EVReport.download(Number(el.dataset.q)).then((r) => { if (r === 'saved') U.toast('Board report downloaded. Open it to print or send.'); }).catch(() => U.toast('The download didn’t start. Please try again.', 'error'));
+        break;
+      case 'scroll-followup': {
+        const fu = document.getElementById('home-followup');
+        if (fu) { fu.scrollIntoView({ behavior: 'smooth', block: 'start' }); fu.focus({ preventScroll: true }); }
+        break;
+      }
       case 'account': U.closeDialog(false); V.openAccount(); break;
       case 'sign-out': signOut(); break;
       case 'forgot': openForgot(); break;

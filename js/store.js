@@ -119,6 +119,16 @@
     if(!state.mail){const seeded=EVData.seedMail(state.people);state.mail=seeded.mail;state.mailbox=seeded.mailbox;}
     if(!state.mailbox)state.mailbox={};
     // Earlier quarters for the framework trend; the current quarter is always live.
+    if(!state.monthly){
+      // Sample: last month is in for everyone; this month only for some departments.
+      state.monthly={};const cur=monthKey(),prev=prevMonthKey();
+      state.departments.forEach((d,i)=>{
+        const head=d.head,vals=Object.fromEntries(state.kpis.filter(k=>k.department===d.id).map(k=>[k.id,k.current]));
+        const book={[prev]:{by:head,at:prev+'-28T16:00:00.000Z',values:vals}};
+        if(i%2===0)book[cur]={by:head,at:EVData.day(-Math.min(3,new Date().getDate()-1))+'T15:30:00.000Z',values:vals};
+        state.monthly[d.id]=book;
+      });
+    }
     if(!state.quarterly){
       state.quarterly={};
       state.departments.forEach((d,i)=>{const now=departmentPerformance(d.id);state.quarterly[d.id]=[.42,.63,.84].map((f,j)=>Math.max(0,Math.round(now*f+((i+j)%3-1)*3)));});
@@ -264,8 +274,54 @@
     const live=deptId?departmentPerformance(deptId):institutionPerformance();
     return quarters().map((q,i)=>({...q,value:i<3?past[i]:live}));
   }
+  // ================= Monthly numbers (entered by department heads) =================
+  const monthKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+  const prevMonthKey=()=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return monthKey(d);};
+  const monthLabel=key=>{const [y,m]=key.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('en-US',{month:'long',year:'numeric'});};
+  const monthName=key=>{const [y,m]=key.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('en-US',{month:'long'});};
+  const monthEntry=(dept,key=monthKey())=>state.monthly?.[dept]?.[key]||null;
+  const numbersMissing=()=>state.departments.filter(d=>!monthEntry(d.id));
+  const canEnterNumbers=dept=>user().role==='head'&&user().department===dept;
+  function saveMonthly(dept,key,values){
+    if(!canEnterNumbers(dept))throw Error('Only the department head can enter these numbers.');
+    if(![monthKey(),prevMonthKey()].includes(key))throw Error('Choose this month or last month.');
+    const ks=state.kpis.filter(k=>k.department===dept),clean={};
+    ks.forEach(k=>{const raw=String(values[k.id]??'').trim();if(raw==='')throw Error(`Enter a number for “${k.name}”.`);const n=Number(raw);if(!Number.isFinite(n))throw Error(`“${k.name}” needs a number.`);clean[k.id]=n;});
+    const book=(state.monthly[dept]=state.monthly[dept]||{});
+    const isNew=!book[key];
+    const latest=Object.keys(book).concat(key).sort().pop();
+    book[key]={by:user().id,at:new Date().toISOString(),values:clean};
+    // Only the most recent month moves the live figures.
+    if(key===latest)ks.forEach(k=>{k.current=clean[k.id];if(isNew){k.history.push(clean[k.id]);if(k.history.length>8)k.history.shift();}else k.history[k.history.length-1]=clean[k.id];});
+    save();
+  }
+
+  // ================= Quarter detail and follow-up =================
+  // Earlier quarters keep one overall number; its two halves keep the current balance between them.
+  function quarterDetail(deptId,i){
+    const value=quarterTrend(deptId)[i].value;
+    const m=deptId?departmentMetrics(deptId):institutionMetrics();
+    if(i===3)return {value,implementation:m.implementation,outcome:m.outcome};
+    const s=((m.implementation-m.outcome)/2)*(.55+.15*i);
+    return {value,implementation:clamp(value+s),outcome:clamp(value-s)};
+  }
+  // A department is slipping when it is below last quarter, under 50% overall, or a measure is far behind.
+  function slipping(){
+    return state.departments.map(d=>{
+      const reasons=[];
+      const t=quarterTrend(d.id),qc=t[3].value-t[2].value;
+      if(qc<0)reasons.push(`Down ${Math.abs(Math.round(qc))} points on last quarter`);
+      const now=t[3].value;
+      if(now<50)reasons.push(`Overall performance ${Math.round(now)}%, below 50%`);
+      const behind=state.kpis.filter(k=>k.department===d.id&&kpiAchievement(k)<45);
+      if(behind.length)reasons.push(`${behind.length===1?`“${behind[0].name}”`:behind.length+' measures'} under 45% of the way to target`);
+      return {department:d,reasons};
+    }).filter(x=>x.reasons.length);
+  }
+
   window.EVStore={init,reset,save,setUser,get state(){return state;},user,person,department,objective,pillar,byId,implementation,kpiAchievement,outcome,departmentMetrics,institutionMetrics,isOverdue,status,visibleTasks,canSeeTask,canEditTask,canSeeDepartment,assignees,allowedObjectives,addTask,updateTask,updateKpi,reportType,canSeeReport,canReviewReport,upsertReport,reviewReport,channels,postMessage,history,
     DEMO_PASSWORD,account,isAdmin,signIn,changePassword,resetPassword,setActive,addPerson,startSession,endSession,session,
     objectivePerformance,departmentPerformance,institutionPerformance,pillarPerformance,quarters,quarterTrend,
+    monthKey,prevMonthKey,monthLabel,monthName,monthEntry,numbersMissing,canEnterNumbers,saveMonthly,quarterDetail,slipping,
     threads,thread,folder,isUnread,threadUnread,unreadMail,markThreadRead,toggleStar,setArchived,sendMail,mailbox};
 })();

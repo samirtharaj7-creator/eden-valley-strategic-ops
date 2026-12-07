@@ -14,7 +14,7 @@
   const V = {
     taskChip: 'all', taskMode: 'list', showFilters: false,
     filters: { department: '', status: '', pillar: '', owner: '' },
-    reportTab: null, channel: null, strategyDept: null, mailFolder: 'inbox', acctDept: ''
+    reportTab: null, channel: null, strategyDept: null, mailFolder: 'inbox', acctDept: '', fwQuarter: 3, reportQuarter: null
   };
   function resetViewState() {
     Object.assign(V, {
@@ -114,10 +114,9 @@
       reportsToReview().forEach((r) => add('gold', 'reports', `Review the ${deptName(r.department)} report`, `Submitted by ${personName(r.author)} for the week of ${fmtDate(r.week)}`, `data-action="open-report" data-id="${esc(r.id)}"`));
       const missing = S.state.departments.filter((d) => !['submitted', 'reviewed'].includes(findReport(d.head, 'department')?.status));
       if (missing.length) add('red', 'alert', `${missing.length} department report${missing.length > 1 ? 's' : ''} not submitted yet`, missing.map((d) => d.name).join(', '), `data-action="report-tab" data-tab="departments"`);
-      S.state.departments.forEach((d) => {
-        const ch = delta(S.history(d.id), 'implementation');
-        if (ch !== null && ch < 0) add('red', 'trend', `${d.name} implementation fell ${Math.abs(ch).toFixed(1)} pts`, 'Compared with last week', `data-go="#dashboard-${d.id}"`);
-      });
+      const noNumbers = S.numbersMissing();
+      if (noNumbers.length) add('gold', 'bars', `${noNumbers.length} department${noNumbers.length > 1 ? 's have' : ' has'} not entered ${S.monthName(S.monthKey())} numbers`, noNumbers.map((d) => d.name).join(', '), `data-action="scroll-followup"`);
+      S.slipping().forEach((x) => add('red', 'alert', `${x.department.name} needs attention`, x.reasons.join(' · '), `data-action="fw-dept" data-id="${esc(x.department.id)}"`));
       const overdue = S.visibleTasks().filter(S.isOverdue);
       if (overdue.length) add('red', 'clock', `${overdue.length} overdue task${overdue.length > 1 ? 's' : ''} with department heads`, overdue.slice(0, 3).map((t) => t.title).join(' · '), `data-action="task-chip" data-chip="overdue"`);
     }
@@ -126,6 +125,9 @@
       reportsToReview().forEach((r) => add('gold', 'reports', `Review ${personName(r.author)}’s weekly report`, `Week of ${fmtDate(r.week)}`, `data-action="open-report" data-id="${esc(r.id)}"`));
       const missing = staffOf(u.department).filter((p) => !['submitted', 'reviewed'].includes(findReport(p.id, 'staff')?.status));
       if (missing.length) add('red', 'alert', `${missing.length} staff report${missing.length > 1 ? 's' : ''} not in yet`, missing.map((p) => p.name).join(', '), `data-action="report-tab" data-tab="review"`);
+      if (!S.monthEntry(u.department)) add('gold', 'bars', `Enter ${S.monthName(S.monthKey())} numbers`, `${S.state.kpis.filter((k) => k.department === u.department).length} measures for ${deptName(u.department)}`, `data-action="monthly"`);
+      const mySlip = S.slipping().find((x) => x.department.id === u.department);
+      if (mySlip) add('red', 'alert', `${deptName(u.department)} needs attention`, mySlip.reasons.join(' · '), `data-go="#dashboard-${esc(u.department)}"`);
       if (myReportPending()) add('gold', 'pen', 'Submit your department report', `Due by the end of the week of ${fmtDate(thisWeek())}`, `data-action="report-tab" data-tab="mine"`);
       const overdue = S.visibleTasks().filter(S.isOverdue);
       if (overdue.length) add('red', 'clock', `${overdue.length} overdue task${overdue.length > 1 ? 's' : ''} in ${deptName(u.department)}`, overdue.slice(0, 3).map((t) => t.title).join(' · '), `data-action="task-chip" data-chip="overdue"`);
@@ -217,6 +219,7 @@
       <section class="tiles" aria-label="At a glance">${tiles}</section>
 
       <div class="home-grid">
+        <div class="home-main">
         <section class="card attention" aria-labelledby="att-h">
           <div class="card-head"><h2 id="att-h">Needs your attention</h2>${items.length ? `<span class="count">${items.length}</span>` : ''}</div>
           ${items.length ? `<ul class="att-list">${items.map((it) => `
@@ -227,6 +230,8 @@
             </button></li>`).join('')}</ul>` : empty('You’re all caught up', 'Nothing needs your attention right now.')}
         </section>
 
+        ${u.role === 'president' ? followUp() : ''}
+        </div>
         <aside class="home-side">
           <section class="card">
             <div class="card-head"><h2>Quick actions</h2></div>
@@ -245,6 +250,24 @@
           </section>
         </aside>
       </div>`;
+  }
+
+  // Who still owes what, with one-click reminders (internal email).
+  function followUp() {
+    const noReport = S.state.departments.filter((d) => !['submitted', 'reviewed'].includes(findReport(d.head, 'department')?.status));
+    const noNumbers = S.numbersMissing();
+    const slip = S.slipping();
+    const row = (d, detail, kind) => `<li><span class="fu-name">${avatar(headOf(d.id), 'sm')}<span><b>${esc(d.name)}</b><small>${esc(detail)}</small></span></span>
+      <button type="button" class="btn ghost sm" data-action="remind" data-kind="${kind}" data-person="${esc(d.head)}">${icon(kind === 'slipping' ? 'mail' : 'bell')}${kind === 'slipping' ? 'Check in' : 'Remind'}</button></li>`;
+    const group = (title, kind, list, detail) => `<div class="fu-group">
+      <div class="fu-head"><h3>${title} <span class="count">${list.length}</span></h3>${list.length > 1 ? `<button type="button" class="link-btn" data-action="remind-all" data-kind="${kind}">${kind === 'slipping' ? 'Check in with all' : 'Remind all'}</button>` : ''}</div>
+      ${list.length ? `<ul class="fu-list">${list.map((x) => row(x.department || x, detail(x), kind)).join('')}</ul>` : `<p class="fu-done">${icon('check')}All in</p>`}</div>`;
+    return `<section class="card followup" id="home-followup" aria-labelledby="fu-h" tabindex="-1">
+      <div class="card-head"><h2 id="fu-h">Follow-up</h2><span class="muted">Reminders go by internal email</span></div>
+      ${group('Weekly reports not in', 'report', noReport, (d) => headOf(d.id)?.name || '')}
+      ${group(`${esc(S.monthName(S.monthKey()))} numbers not entered`, 'numbers', noNumbers, (d) => headOf(d.id)?.name || '')}
+      ${group('Slipping', 'slipping', slip, (x) => x.reasons.join(' · '))}
+    </section>`;
   }
 
   function tile(label, value, sub, href, isHtml = false) {
@@ -291,20 +314,26 @@
   ];
   const signed = (n) => `${n >= 0 ? '▲' : '▼'} ${Math.abs(round(n))}%`;
 
-  function fwRow(d, side) {
-    const trend = S.quarterTrend(d.id);
-    const now = trend[3].value;
-    const change = now - trend[2].value;
+  const qName = (q) => `${q.label} ${q.year}`;
+  const slippingIds = () => new Set(S.slipping().map((x) => x.department.id));
+
+  function fwRow(d, side, qi, slip) {
+    const det = S.quarterDetail(d.id, qi);
+    const now = det.value;
+    const change = qi > 0 ? now - S.quarterDetail(d.id, qi - 1).value : null;
     const color = U.DEPT_COLOR[d.id];
-    const ic = `<span class="fw-ic" style="--dc:${color}">${icon(U.DEPT_ICON[d.id] || 'dashboard')}</span>`;
+    const flag = slip ? `<span class="fw-flag" title="Needs attention">${icon('alert')}</span>` : '';
+    const ic = `<span class="fw-ic" style="--dc:${color}">${icon(U.DEPT_ICON[d.id] || 'dashboard')}${flag}</span>`;
     const name = `<span class="fw-name"><b>${esc(d.name)}</b><small>${esc(d.tagline || '')}</small></span>`;
-    const score = `<span class="fw-score"><b>${round(now)}%</b><span class="fw-delta ${change < 0 ? 'down' : ''}">${signed(change)}</span><span class="fw-bar"><i style="width:${Math.max(0, Math.min(100, now))}%"></i></span></span>`;
-    return `<a class="fw-dept ${side}" href="#dashboard-${d.id}" data-fw-dept aria-label="${esc(d.name)}: ${round(now)}% overall performance, ${change >= 0 ? 'up' : 'down'} ${Math.abs(round(change))} points on last quarter">
+    const deltaTxt = change === null ? '<span class="fw-delta flat">first quarter</span>' : `<span class="fw-delta ${change < 0 ? 'down' : ''}">${signed(change)}</span>`;
+    const score = `<span class="fw-score"><b>${round(now)}%</b>${deltaTxt}<span class="fw-bar"><i style="width:${Math.max(0, Math.min(100, now))}%"></i></span></span>`;
+    const said = change === null ? '' : `, ${change >= 0 ? 'up' : 'down'} ${Math.abs(round(change))} points on the quarter before`;
+    return `<button type="button" class="fw-dept ${side}${slip ? ' slip' : ''}" data-action="fw-dept" data-id="${esc(d.id)}" data-fw-dept aria-label="${esc(d.name)}: ${round(now)}% overall performance${said}${slip ? '. Needs attention' : ''}. Show details">
       ${side === 'left' ? ic + name + score : score + name + ic}
-    </a>`;
+    </button>`;
   }
 
-  function fwTrend(rows) {
+  function fwTrend(rows, sel = rows.length - 1) {
     const W = 280, H = 118, padX = 26, top = 14, base = 62;
     const max = Math.max(100, ...rows.map((r) => r.value));
     const x = (i) => padX + (i * (W - padX * 2)) / (rows.length - 1);
@@ -313,13 +342,13 @@
     return `<svg class="fw-trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="Overall performance by quarter: ${rows.map((r) => `${r.label} ${round(r.value)}%`).join(', ')}">
       <polygon points="${x(0)},${base} ${pts} ${x(rows.length - 1)},${base}" fill="#5DAE35" opacity=".1"/>
       <polyline points="${pts}" fill="none" stroke="#3E8E2F" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-      ${rows.map((r, i) => `<circle cx="${x(i)}" cy="${y(r.value)}" r="${i === rows.length - 1 ? 6 : 5}" fill="${i === rows.length - 1 ? '#5DAE35' : '#3E8E2F'}" stroke="#fff" stroke-width="2"/>
-        <text x="${x(i)}" y="${base + 22}" text-anchor="middle" class="fw-q">${r.label}</text>
+      ${rows.map((r, i) => `<circle cx="${x(i)}" cy="${y(r.value)}" r="${i === sel ? 7 : 5}" fill="${i === sel ? '#5DAE35' : '#3E8E2F'}" stroke="#fff" stroke-width="${i === sel ? 3 : 2}"/>
+        <text x="${x(i)}" y="${base + 22}" text-anchor="middle" class="fw-q${i === sel ? ' on' : ''}">${r.label}</text>
         <text x="${x(i)}" y="${base + 46}" text-anchor="middle" class="fw-qv">${round(r.value)}%</text>`).join('')}
     </svg>`;
   }
 
-  function fwHub(value, change) {
+  function fwHub(value, change, label) {
     const r = 128, c = 2 * Math.PI * r;
     const pct = Math.max(0, Math.min(100, value));
     return `<div class="fw-hub" data-fw-hub>
@@ -333,7 +362,7 @@
         <span class="fw-hub-title">Institutional<br>Excellence</span>
         <b class="fw-hub-num">${round(value)}%</b>
         <span class="fw-hub-sub">Overall Performance</span>
-        <span class="fw-hub-delta ${change < 0 ? 'down' : ''}">${change >= 0 ? '▲ +' : '▼ '}${Math.abs(round(change))}% <small>vs. last quarter</small></span>
+        ${change === null ? `<span class="fw-hub-delta flat">${esc(label)}</span>` : `<span class="fw-hub-delta ${change < 0 ? 'down' : ''}">${change >= 0 ? '▲ +' : '▼ '}${Math.abs(round(change))}% <small>vs. ${esc(label)}</small></span>`}
       </div>
     </div>`;
   }
@@ -341,8 +370,11 @@
   function framework() {
     const inst = S.state.institution || {};
     const trend = S.quarterTrend(null);
-    const now = trend[3].value;
-    const change = now - trend[2].value;
+    const qi = Math.max(0, Math.min(3, V.fwQuarter));
+    const now = trend[qi].value;
+    const change = qi > 0 ? now - trend[qi - 1].value : null;
+    const slip = qi === 3 ? slippingIds() : new Set();
+    const presenting = document.body.classList.contains('presenting');
     const ministry = S.state.departments.filter((d) => d.group !== 'support');
     const support = S.state.departments.filter((d) => d.group === 'support');
     const pillars = S.state.pillars.map((p) => {
@@ -357,7 +389,15 @@
 
     return `
       <section class="fw" aria-label="Strategic Execution Framework">
-        <button type="button" class="fw-present" data-action="present" aria-pressed="${document.body.classList.contains('presenting')}">${icon(document.body.classList.contains('presenting') ? 'shrink' : 'expand')}<span>${document.body.classList.contains('presenting') ? 'Exit full screen' : 'Full screen'}</span></button>
+        <div class="fw-tools">
+          <div class="fw-quarters" role="group" aria-label="Choose a quarter">
+            ${trend.map((q, i) => `<button type="button" data-action="fw-quarter" data-q="${i}" aria-pressed="${i === qi}" class="${i === qi ? 'on' : ''}">${esc(q.label)}<small>${i === 3 ? 'now' : esc(String(q.year))}</small></button>`).join('')}
+          </div>
+          <div class="fw-actions">
+            <button type="button" class="fw-btn" data-action="board-report">${icon('reports')}<span>Board report</span></button>
+            <button type="button" class="fw-btn" data-action="present" aria-pressed="${presenting}">${icon(presenting ? 'shrink' : 'expand')}<span>${presenting ? 'Exit full screen' : 'Full screen'}</span></button>
+          </div>
+        </div>
         <header class="fw-head">
           <span class="fw-brand">Eden Valley</span>
           <span class="fw-divider" aria-hidden="true"></span>
@@ -372,18 +412,90 @@
 
         <div class="fw-core" data-fw-core>
           <svg class="fw-links" data-fw-links aria-hidden="true"></svg>
-          <div class="fw-side left">${ministry.map((d) => fwRow(d, 'left')).join('')}</div>
-          ${fwHub(now, change)}
-          <div class="fw-side right">${support.map((d) => fwRow(d, 'right')).join('')}</div>
+          <div class="fw-side left">${ministry.map((d) => fwRow(d, 'left', qi, slip.has(d.id))).join('')}</div>
+          ${fwHub(now, change, qi > 0 ? qName(trend[qi - 1]) : 'First quarter shown')}
+          <div class="fw-side right">${support.map((d) => fwRow(d, 'right', qi, slip.has(d.id))).join('')}</div>
         </div>
 
         <div class="fw-bottom">
-          <article class="fw-card"><h2>${icon('bars')}Total Performance Trend</h2>${fwTrend(trend)}</article>
+          <article class="fw-card"><h2>${icon('bars')}Total Performance Trend</h2>${fwTrend(trend, qi)}</article>
           <article class="fw-card"><h2>${icon('team')}Institutional Results <small>(Measurable)</small></h2><div class="fw-results">${results}</div></article>
           <article class="fw-card fw-text"><h2>${icon('trophy')}The Result</h2><p>${esc(inst.result || '')}</p></article>
         </div>
-        <p class="fw-note">${icon('eye')}Overall performance is the average of planned work done (implementation) and results reached (outcome achievement). Select a department to open its dashboard.</p>
+        <p class="fw-note">${icon('eye')}Overall performance is the average of planned work done (implementation) and results reached (outcome achievement). Select a department to see its details.${qi < 3 ? ` Showing ${esc(qName(trend[qi]))}; key results and foundations show today’s figures.` : ''}</p>
       </section>`;
+  }
+
+  // Board report: a preview with print and download.
+  function openBoardReport() {
+    const trend = S.quarterTrend(null);
+    const qi = Math.max(0, Math.min(3, V.reportQuarter ?? V.fwQuarter));
+    U.openDialog({
+      title: 'Board report',
+      wide: true,
+      body: `<div class="br">
+        <div class="br-top">
+          <div class="fw-quarters" role="group" aria-label="Quarter for the report">
+            ${trend.map((q, i) => `<button type="button" data-action="report-quarter" data-q="${i}" aria-pressed="${i === qi}" class="${i === qi ? 'on' : ''}">${esc(q.label)}<small>${i === 3 ? 'now' : esc(String(q.year))}</small></button>`).join('')}
+          </div>
+          <p class="muted">A one-page summary for the board: overall performance, every department, key results and what needs attention.</p>
+        </div>
+        <iframe class="br-preview" title="Board report preview, ${esc(qName(trend[qi]))}" srcdoc="${esc(window.EVReport.build(qi, { preview: true }))}"></iframe>
+        <div class="form-actions">
+          <button type="button" class="btn ghost" data-close>Close</button>
+          <button type="button" class="btn secondary" data-action="report-download" data-q="${qi}">${icon('download')}Download</button>
+          <button type="button" class="btn primary" data-action="report-print" data-q="${qi}">${icon('reports')}Print or save as PDF</button>
+        </div>
+      </div>`
+    });
+  }
+
+  // Department detail from the framework: both halves of the score, quarter by quarter.
+  function openFwDept(id) {
+    const d = S.department(id);
+    if (!d) return;
+    const trend = S.quarterTrend(id);
+    const qi = Math.max(0, Math.min(3, V.fwQuarter));
+    const det = S.quarterDetail(id, qi);
+    const prev = qi > 0 ? S.quarterDetail(id, qi - 1) : null;
+    const chg = (a, b) => (b === null ? '' : `<span class="fw-delta ${a - b < 0 ? 'down' : ''}">${signed(a - b)}</span>`);
+    const half = (label, help, v, pv, cls) => `<div class="dd-half"><div class="dd-half-top"><span>${label}</span><b>${round(v)}%</b>${chg(v, pv)}</div>${C.meter(v, cls)}<small>${help}</small></div>`;
+    const slip = qi === 3 ? S.slipping().find((x) => x.department.id === id) : null;
+    const entry = S.monthEntry(id);
+    const r = findReport(d.head, 'department');
+    const kpis = S.state.kpis.filter((k) => k.department === id).map((k) => {
+      const a = S.kpiAchievement(k);
+      return `<li><span>${esc(k.name)}</span><b>${esc(fmtValue(k.current, k.unit))}</b><small>${round(a)}% of target ${esc(fmtValue(k.target, k.unit))}</small></li>`;
+    }).join('');
+    const quarters = trend.map((q, i) => `<li class="${i === qi ? 'on' : ''}"><span>${esc(q.label)}</span><b>${round(q.value)}%</b><i style="height:${Math.max(4, Math.min(100, q.value))}%"></i></li>`).join('');
+    U.openDialog({
+      title: `${esc(d.name)} · ${esc(qName(trend[qi]))}`,
+      wide: true,
+      body: `
+        <div class="dd">
+          <div class="dd-top">
+            <div class="dd-overall"><span>Overall performance</span><b>${round(det.value)}%</b>${prev ? chg(det.value, prev.value) + '<small>vs. the quarter before</small>' : ''}</div>
+            <ul class="dd-quarters" aria-label="Overall performance by quarter">${quarters}</ul>
+          </div>
+          <div class="dd-halves">
+            ${half('Planned work done', 'Implementation: average progress of the department’s tasks.', det.implementation, prev ? prev.implementation : null, 'impl')}
+            ${half('Results reached', 'Outcome achievement: how far each measure has moved toward its target.', det.outcome, prev ? prev.outcome : null, 'out')}
+          </div>
+          ${slip ? `<div class="dd-alert">${icon('alert')}<div><b>Needs attention</b><ul>${slip.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></div>` : ''}
+          <div class="dd-cols">
+            <section><h3>Key measures <small>today</small></h3><ul class="dd-kpis">${kpis}</ul></section>
+            <section><h3>This month</h3>
+              <ul class="dd-facts">
+                <li><span>${esc(S.monthName(S.monthKey()))} numbers</span>${entry ? `<b class="ok">Entered ${esc(fmtDate(entry.at.slice(0, 10)))}</b>` : '<b class="no">Not entered yet</b>'}</li>
+                <li><span>Weekly report</span>${r && r.status !== 'draft' ? pill(r.status) : pill('missing')}</li>
+                <li><span>Led by</span><b>${esc(headOf(id)?.name || '')}</b></li>
+              </ul>
+              ${!entry && me().role === 'president' ? `<button type="button" class="btn ghost sm" data-action="remind" data-kind="numbers" data-person="${esc(d.head)}">${icon('bell')}Remind about numbers</button>` : ''}
+            </section>
+          </div>
+          <div class="form-actions"><button type="button" class="btn ghost" data-close>Close</button><a class="btn primary" href="#dashboard-${esc(id)}">Open full dashboard${icon('chevron')}</a></div>
+        </div>`
+    });
   }
 
   // Draws the connector lines from each department card to the centre ring.
@@ -472,6 +584,12 @@
     const done = tasks.filter((t) => t.status === 'completed').length;
     const r = findReport(d.head, 'department');
     const canKpi = u.role === 'head' && u.department === id;
+    const mk = S.monthKey(), entry = S.monthEntry(id);
+    const numbersLine = entry
+      ? `${icon('check')}<span><b>${esc(S.monthName(mk))} numbers entered</b> by ${esc(personName(entry.by))} on ${esc(fmtDate(entry.at.slice(0, 10)))}</span>`
+      : `${icon('clock')}<span><b>${esc(S.monthName(mk))} numbers not entered yet</b>${canKpi ? ' · enter them so the dashboards stay current' : ` · ${esc(headOf(id)?.name || 'The head')} enters them`}</span>`;
+    const numbersBtn = canKpi ? `<button type="button" class="btn ${entry ? 'secondary' : 'primary'} sm" data-action="monthly">${icon('pen')}${entry ? 'Edit' : 'Enter'} ${esc(S.monthName(mk))} numbers</button>`
+      : (!entry && u.role === 'president' ? `<button type="button" class="btn ghost sm" data-action="remind" data-kind="numbers" data-person="${esc(d.head)}">${icon('bell')}Remind</button>` : '');
 
     const counts = ['not started', 'in progress', 'overdue', 'completed'].map((s) => [s, tasks.filter((t) => S.status(t) === s).length]);
     const statusGrid = counts.map(([s, n]) => `<a class="status-count" href="#tasks">${pill(s)}<b>${n}</b></a>`).join('');
@@ -499,7 +617,9 @@
         <section class="card"><div class="card-head"><h2>Eight-week trend</h2>${legend()}</div>${C.trend(hist, d.name + ' implementation and outcome achievement over eight weeks')}</section>
         <section class="card"><div class="card-head"><h2>Tasks by status</h2><a class="text-link" href="#tasks">View tasks</a></div><div class="status-grid">${statusGrid}</div></section>
       </div>
-      <section class="block"><div class="block-head"><h2>Key measures</h2><p class="muted">${canKpi ? 'Select the pencil to record a new value.' : 'Current value against target.'}</p></div><div class="kpi-grid">${kpis}</div></section>
+      <section class="block"><div class="block-head"><h2>Key measures</h2><p class="muted">${canKpi ? 'Enter all of this month’s numbers at once, or select a pencil to change one.' : 'Current value against target.'}</p></div>
+        <div class="numbers-bar ${entry ? 'ok' : 'due'}">${numbersLine}${numbersBtn}</div>
+        <div class="kpi-grid">${kpis}</div></section>
       <section class="block"><div class="block-head"><h2>Strategic objectives</h2></div><div class="obj-list">${objectives}</div></section>`;
   }
 
@@ -676,6 +796,33 @@
           dlg.querySelector('#nt-owner').innerHTML = ownerOptions(e.target.value);
         });
       }
+    });
+  }
+
+  function openMonthly(month) {
+    const u = me();
+    const dept = u.department;
+    if (!S.canEnterNumbers(dept)) return;
+    const cur = S.monthKey(), prev = S.prevMonthKey();
+    const key = month === prev ? prev : cur;
+    const entry = S.monthEntry(dept, key);
+    const ks = S.state.kpis.filter((k) => k.department === dept);
+    const unitText = (k) => (k.unit === '$' ? 'dollars' : k.unit === '%' ? 'percent' : /^\//.test(k.unit) ? 'out of ' + k.unit.replace(/^\/\s*/, '') : k.unit);
+    U.openDialog({
+      title: `${esc(deptName(dept))} numbers`,
+      body: `<form data-form="monthly" class="stack-form">
+        <div class="month-pick" role="group" aria-label="Month">
+          ${[cur, prev].map((m) => `<button type="button" data-action="monthly" data-month="${m}" class="${m === key ? 'on' : ''}" aria-pressed="${m === key}">${esc(S.monthLabel(m))}</button>`).join('')}
+        </div>
+        <input type="hidden" name="month" value="${key}">
+        <p class="muted">${entry ? `Entered by ${esc(personName(entry.by))} on ${esc(fmtDate(entry.at.slice(0, 10)))}. Change any number and save.` : `Enter each measure as it stood at the end of ${esc(S.monthName(key))}. The dashboards update as soon as you save.`}</p>
+        <div class="month-fields">
+        ${ks.map((k, i) => `<label class="field month-field"><span>${esc(k.name)} <small>(${esc(unitText(k))})</small></span>
+          <input type="number" step="any" inputmode="decimal" name="${esc(k.id)}" value="${esc(entry ? entry.values[k.id] ?? '' : k.current)}" required ${i === 0 ? 'autofocus' : ''}>
+          <small class="muted">Target ${esc(fmtValue(k.target, k.unit))} · started at ${esc(fmtValue(k.baseline, k.unit))}</small></label>`).join('')}
+        </div>
+        <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn primary">Save numbers</button></div>
+      </form>`
     });
   }
 
@@ -1264,6 +1411,17 @@
       U.closeDialog();
       U.toast(complete ? `Task completed. ${deptName(dept)} implementation ${round(before)}% → ${round(after)}%.` : 'Task updated.');
     },
+    monthly(form) {
+      const f = new FormData(form);
+      const dept = me().department, key = f.get('month');
+      const before = S.departmentMetrics(dept).outcome;
+      const values = {};
+      S.state.kpis.filter((k) => k.department === dept).forEach((k) => { values[k.id] = f.get(k.id); });
+      S.saveMonthly(dept, key, values);
+      U.closeDialog();
+      const after = S.departmentMetrics(dept).outcome;
+      U.toast(key === S.monthKey() ? `${S.monthName(key)} numbers saved. Results reached ${round(before)}% → ${round(after)}%.` : `${S.monthName(key)} numbers saved.`);
+    },
     kpi(form) {
       S.updateKpi(form.dataset.id, new FormData(form).get('value'));
       U.closeDialog();
@@ -1308,20 +1466,36 @@
     }
   };
 
-  // Friendly reminder posted into the right channel (demo only).
-  function remind(personId) {
+  // Reminders go out as internal email from the person sending them (demo only, nothing leaves the site).
+  function reminderMail(p, kind) {
+    const first = U.firstName(p);
+    const month = S.monthName(S.monthKey());
+    if (kind === 'numbers') return { subject: `Reminder: ${month} numbers for ${deptName(p.department)}`, body: `Hi ${first},\n\nA friendly reminder to enter ${deptName(p.department)}'s numbers for ${month}. Open your dashboard and select "Enter ${month} numbers"; it only takes a few minutes, and the framework updates as soon as you save.\n\nThank you!` };
+    if (kind === 'slipping') {
+      const x = S.slipping().find((y) => y.department.id === p.department);
+      return { subject: `Checking in on ${deptName(p.department)}`, body: `Hi ${first},\n\nI noticed ${deptName(p.department)} could use some attention this week:\n${(x ? x.reasons : ['Scores have dipped']).map((r) => '• ' + r).join('\n')}\n\nCould you reply with what's getting in the way and one or two steps you plan to take? Let me know if you need help.\n\nThank you!` };
+    }
+    return { subject: `Reminder: ${p.role === 'head' ? 'department' : 'weekly'} report`, body: `Hi ${first},\n\nA friendly reminder to submit your ${p.role === 'head' ? 'department' : 'weekly'} report for the week of ${fmtDate(thisWeek())}.\n\nThank you!` };
+  }
+  function remind(personId, kind = 'report') {
     const p = S.person(personId);
-    const u = me();
-    const channel = p.role === 'head' ? 'leadership' : p.department;
-    S.postMessage(channel, `Hi ${U.firstName(p)}, a friendly reminder to submit your ${p.role === 'head' ? 'department' : 'weekly'} report for the week of ${fmtDate(thisWeek())}. Thank you!`);
-    U.toast(`Reminder posted in #${S.state.channels.find((c) => c.id === channel).name}.`);
-    return u;
+    if (!p) return;
+    S.sendMail({ to: [p.id], ...reminderMail(p, kind) });
+    U.toast(`Reminder emailed to ${p.name}.`);
+  }
+  function remindAll(kind) {
+    const heads = kind === 'numbers' ? S.numbersMissing().map((d) => d.head)
+      : kind === 'slipping' ? S.slipping().map((x) => x.department.head)
+      : S.state.departments.filter((d) => !['submitted', 'reviewed'].includes(findReport(d.head, 'department')?.status)).map((d) => d.head);
+    heads.forEach((id) => { const p = S.person(id); if (p) S.sendMail({ to: [p.id], ...reminderMail(p, kind) }); });
+    U.toast(`${heads.length} reminder${heads.length === 1 ? '' : 's'} emailed.`);
   }
 
   window.EVViews = {
     V, resetViewState,
     home, dashboard, tasks: tasksPage, reports: reportsPage, strategy: strategyPage, chat: chatPage, team: teamPage,
-    openTask, openNewTask, openReport, openKpi, remind, forms,
+    openTask, openNewTask, openReport, openKpi, remind, remindAll, forms,
+    openMonthly, openFwDept, openBoardReport,
     myTaskAlerts, reportBadge, chatBadge, unreadIn,
     mountFramework,
     mail: mailPage, accounts: accountsPage, openCompose, replyTo, openAccount, openAddPerson, confirmResetPassword, showTempPassword
