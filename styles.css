@@ -689,7 +689,7 @@ body.dlg-panel .tour-card { right: auto; left: 24px; }
   .topbar { height: 56px; gap: 10px; padding: 0 12px; }
   .crumbs, .search, .top-new { display: none; }
   .topbar .mob-logo { display: block; }
-  .mob-logo img { width: 32px; height: 32px; object-fit: contain; }
+  .mob-logo img { height: 30px; width: auto; display: block; }
   .topbar .mob-title { display: block; flex: 1; font-weight: 800; color: var(--teal-900); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .topbar .mob-search { display: inline-grid; }
   main { padding: 18px 14px calc(96px + env(safe-area-inset-bottom)); }

@@ -97,7 +97,7 @@
     }
     const title = route === 'dashboard' && sub ? deptName(sub) : ROUTES[route].label;
     return `
-      <a href="#home" class="mob-logo" aria-label="Home"><img src="assets/logo-mark.png" alt=""></a>
+      <a href="#home" class="mob-logo" aria-label="Home"><img src="assets/logo.webp" alt="Eden Valley"></a>
       <nav class="crumbs" aria-label="Breadcrumb">${crumbs.join(`<span class="sep">›</span>`)}</nav>
       <span class="mob-title">${esc(title)}</span>
       <div class="search" role="search">
