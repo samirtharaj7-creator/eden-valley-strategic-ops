@@ -1208,7 +1208,7 @@ button.fw-dept { width: 100%; font: inherit; text-align: left; cursor: pointer; 
 
 /* ===== Executive portfolio ===== */
 .pf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 0 0 20px; }
-.pf-card { display: grid; gap: 14px; text-align: left; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--dc); border-radius: var(--r); padding: 18px; box-shadow: var(--shadow); }
+.pf-card { display: grid; gap: 14px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; box-shadow: var(--shadow); }
 .pf-card:hover { box-shadow: var(--shadow-up); }
 .pf-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .pf-top > span:nth-child(2) { display: grid; flex: 1; }
@@ -1250,7 +1250,7 @@ button.fw-dept { width: 100%; font: inherit; text-align: left; cursor: pointer; 
 .sd-num { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 10px; background: var(--teal-900); color: #fff; font-weight: 800; font-size: 15px; }
 .sd-head h2 { font-size: 19px; }
 .sd-owner { margin: 3px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
-.sd-goal { background: var(--teal-50); border-left: 4px solid var(--teal-700); border-radius: var(--r-sm); padding: 14px 16px; margin-bottom: 16px; }
+.sd-goal { background: var(--teal-50); border: 1px solid var(--teal-100); border-radius: var(--r-sm); padding: 14px 16px; margin-bottom: 16px; }
 .sd-goal h3, .sd-focus h3, .sd-callout h3, .sd-two h3, .sd-sub { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--teal-800); margin-bottom: 6px; }
 .sd-sub { margin-top: 4px; }
 .sd-goal p { margin: 0; line-height: 1.6; }
