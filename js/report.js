@@ -10,8 +10,8 @@
   const signed = (n) => (n === null ? '—' : `${n >= 0 ? '▲' : '▼'} ${Math.abs(round(n))}`);
   const qName = (q) => `${q.label} ${q.year}`;
   const RESULTS = [
-    ['education', 'Graduation', 'Graduates'],
-    ['lifestyle', 'Outcome data coverage', 'Guest outcomes tracked'],
+    ['education', 'Students enrolled', 'Students enrolled'],
+    ['lifestyle', 'Average guest improvement', 'Guest improvement (0–10)'],
     ['agriculture', 'Demand fulfillment', 'Kitchen demand met'],
     ['market', 'Core availability', 'Core products in stock']
   ];

@@ -340,8 +340,8 @@
   // =========================================================
   const PILLAR_ICON = { focus: 'target', innovate: 'bulb', resource: 'leaf' };
   const RESULTS = [
-    ['education', 'Graduation', 'Graduates', 'cap'],
-    ['lifestyle', 'Outcome data coverage', 'Guest Outcomes Tracked', 'heartPulse'],
+    ['education', 'Students enrolled', 'Students Enrolled', 'cap'],
+    ['lifestyle', 'Average guest improvement', 'Guest Improvement', 'heartPulse'],
     ['agriculture', 'Demand fulfillment', 'Kitchen Demand Met', 'sprout'],
     ['market', 'Core availability', 'Core Products in Stock', 'cart']
   ];
@@ -1147,21 +1147,24 @@
       ${sec('01', `${esc(d.name)}: our purpose`, 'Committee', `
         <div class="sd-goal"><h3>Departmental goal</h3><p>${esc(d.goal)}</p></div>
         <h3 class="sd-sub">${esc(d.outcomesTitle)}</h3>
-        <div class="table-wrap"><table class="sd-table"><thead><tr><th>${esc(d.outcomeCols[0])}</th><th>${esc(d.outcomeCols[1])}</th></tr></thead>
-          <tbody>${d.outcomes.map(([a, b]) => `<tr><td><b>${esc(a)}</b></td><td>${esc(b)}</td></tr>`).join('')}</tbody></table></div>
-        <p class="note">${esc(d.standard)}</p>`)}
-      ${sec('02', 'What needs to improve', `President and ${exTitle}`, `
+        ${d.outcomes.every(([, b]) => !b) ? `<ol class="sd-list">${d.outcomes.map(([a]) => `<li>${esc(a)}</li>`).join('')}</ol>` : `<div class="table-wrap"><table class="sd-table"><thead><tr><th>${esc(d.outcomeCols[0])}</th><th>${esc(d.outcomeCols[1])}</th></tr></thead>
+          <tbody>${d.outcomes.map(([a, b]) => `<tr><td><b>${esc(a)}</b></td><td>${esc(b)}</td></tr>`).join('')}</tbody></table></div>`}
+        ${d.standard ? `<p class="note">${esc(d.standard)}</p>` : ''}`)}
+      ${d.oneSheet ? sec('02', 'What the President expects', 'President', `
+        <div class="table-wrap"><table class="sd-table"><thead><tr><th>Expectation</th><th>How we measure it</th><th>Target</th></tr></thead>
+          <tbody>${objs.map((o, i) => { const k = S.state.kpis.find((x) => x.objective === o.id); return `<tr><td><b>${i + 1}. ${esc(o.title)}</b>${o.detail ? ` — ${esc(o.detail)}` : ''}</td><td>${esc(k?.how || '')}</td><td>${esc(k ? kpiTarget(k) : '')}</td></tr>`; }).join('')}</tbody></table></div>
+        <div class="sd-focus"><h3>Please bring back to me</h3><ol class="sd-bring">${d.bringBack.map(([a, b]) => `<li><b>${esc(a)}:</b> ${esc(b)}</li>`).join('')}</ol><p>${esc(d.focusNote)}</p></div>`) : sec('02', 'What needs to improve', `President and ${exTitle}`, `
         <div class="table-wrap"><table class="sd-table"><thead><tr><th>Priority</th><th>${esc(d.improveCol)}</th><th>Desired result</th></tr></thead>
           <tbody>${d.improve.map(([a, b, c]) => `<tr><td><b>${esc(a)}</b></td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table></div>
         <div class="sd-focus"><h3>Proposed Q1 focus</h3><ol>${objs.map((o) => `<li>${esc(o.title)}</li>`).join('')}</ol><p>${esc(d.focusNote)}</p></div>
         ${d.central ? `<div class="sd-callout"><h3>Keep the outcome central</h3><p>${esc(d.central)}</p></div>` : ''}`)}
-      ${sec('03', 'Quarterly execution plan', `${exTitle} and ${lead?.title || 'department lead'}`, `
-        <p class="muted">Q1 2027 · monthly deliverables with measurable completion criteria. January deliverables belong to the department lead; February and March are assigned to the team.</p>
+      ${sec('03', d.oneSheet ? 'Quarterly goals' : 'Quarterly execution plan', `${exTitle} and ${lead?.title || 'department lead'}`, `
+        <p class="muted">Q1 2027 · ${d.oneSheet ? 'the example plan from the President’s one-sheet (for guidance only)' : 'monthly deliverables with measurable completion criteria'}. January deliverables belong to the department lead; February and March are assigned to the team.</p>
         <div class="table-wrap"><table class="sd-table sd-plan"><thead><tr><th>Goal</th><th>January 31</th><th>February 28</th><th>March 31</th></tr></thead><tbody>${plan}</tbody></table></div>`)}
-      ${sec('04', 'Measuring departmental excellence', `${exTitle} and ${lead?.title || 'department lead'} propose targets; leadership approves`, `
+      ${sec('04', d.oneSheet ? 'Monthly report: results' : 'Measuring departmental excellence', `${exTitle} and ${lead?.title || 'department lead'} propose targets; leadership approves`, `
         <p class="muted">Task completion measures implementation. These measures show whether ${esc(d.name)} is achieving its purpose. All targets are illustrative.</p>
         <div class="table-wrap"><table class="sd-table"><thead><tr><th>Performance measure</th><th>How it is measured</th><th>Sample target</th><th class="n">Now</th></tr></thead><tbody>${kpis}</tbody></table></div>
-        <div class="sd-two"><div><h3>Baseline</h3><p>${esc(d.baseline)}</p></div><div><h3>Reporting frequency</h3><p>${esc(d.frequency)}</p></div></div>`)}
+        <div class="sd-two"><div><h3>${d.oneSheet ? 'What the monthly report contains' : 'Baseline'}</h3><p>${esc(d.baseline)}</p></div><div><h3>Reporting frequency</h3><p>${esc(d.frequency)}</p></div></div>`)}
       ${sec('05', 'Reporting and decisions', ex ? `Committee → President → ${exTitle} → ${lead?.title || 'department lead'}` : 'Committee → President → Treasurer / CFO', `
         <h3 class="sd-sub">President’s report · January 2027</h3>
         <div class="table-wrap"><table class="sd-table"><thead><tr><th>Quarterly priority</th><th>January deliverable</th><th>Status</th></tr></thead><tbody>${janRows}</tbody></table></div>

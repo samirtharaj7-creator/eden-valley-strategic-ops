@@ -1295,3 +1295,6 @@ button.fw-dept { width: 100%; font: inherit; text-align: left; cursor: pointer; 
   .sd-plan td:nth-of-type(2)::before { content: 'February 28'; }
   .sd-plan td:nth-of-type(3)::before { content: 'March 31'; }
 }
+.sd-list, .sd-bring { margin: 0 0 4px; padding-left: 22px; display: grid; gap: 6px; }
+.sd-list li { font-weight: 600; }
+.sd-focus ol.sd-bring { font-weight: 400; }

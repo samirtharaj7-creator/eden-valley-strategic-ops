@@ -38,7 +38,7 @@
   }
   function save(){syncSnapshots();(()=>{try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}})();}
   function init(){
-    try {const value=JSON.parse(localStorage.getItem(KEY));state=value&&value.version===3&&Array.isArray(value.tasks)?value:EVData.seed();}
+    try {const value=JSON.parse(localStorage.getItem(KEY));state=value&&value.version===4&&Array.isArray(value.tasks)?value:EVData.seed();}
     catch(_){state=EVData.seed();}
     migrate();save();return state;
   }
