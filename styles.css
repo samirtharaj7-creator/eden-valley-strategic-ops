@@ -1321,6 +1321,10 @@ body.has-dialog .tour-card { z-index: 70; }
 .dialog .tour-target, .grid-report .tour-target, .tabs .tour-target, .chips .tour-target { outline-offset: 3px; }
 #sidebar .tour-target, #tabbar .tour-target { outline-offset: -2px; }
 @media (max-width: 820px) {
-  body.has-dialog .tour-card { display: block; top: 8px; bottom: auto; }
+  /* On a phone the box docks at the bottom and the open form ends just above it. */
+  body.has-dialog .tour-card { display: block; left: 0; right: 0; bottom: 0; top: auto; border-radius: 16px 16px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
   body.has-dialog .tour-card .tour-who { display: none; }
+  body.has-dialog .tour-card p { margin-bottom: 10px; }
+  body.touring .overlay .dialog { max-height: calc(100dvh - var(--tour-h, 0px) - 8px); margin-bottom: var(--tour-h, 0px); padding-bottom: 0; }
+  body.touring .overlay.panel .dialog { height: calc(100dvh - var(--tour-h, 0px)); align-self: start; margin-bottom: 0; }
 }

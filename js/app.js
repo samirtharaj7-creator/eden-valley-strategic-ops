@@ -658,6 +658,7 @@
     U.ui.tourReturn = null;
     U.saveUi();
     $('#tour').innerHTML = '';
+    document.body.classList.remove('touring');
     document.querySelectorAll('.tour-target').forEach((el) => el.classList.remove('tour-target'));
     U.closeDialog(false);
     if (S.session()) {
@@ -671,7 +672,7 @@
   function renderTour() {
     const box = $('#tour');
     document.querySelectorAll('.tour-target').forEach((el) => el.classList.remove('tour-target'));
-    if (U.ui.tour === null || U.ui.tour === undefined || !tourSteps()[U.ui.tour]) { box.innerHTML = ''; return; }
+    if (U.ui.tour === null || U.ui.tour === undefined || !tourSteps()[U.ui.tour]) { box.innerHTML = ''; document.body.classList.remove('touring'); return; }
     const i = U.ui.tour;
     const steps = tourSteps();
     const step = steps[i];
@@ -679,7 +680,7 @@
     // The first selector that is on screen wins (menus differ between computer and phone).
     let target = null;
     [].concat(step.target).some((sel) => (target = [...document.querySelectorAll(sel)].find((el) => el.getClientRects().length)));
-    if (target) { target.classList.add('tour-target'); if (target.scrollIntoView) target.scrollIntoView({ block: step.dlg ? 'center' : 'nearest' }); }
+    if (target) target.classList.add('tour-target');
     const last = i === steps.length - 1;
     const val = (x) => (typeof x === 'function' ? x() : x);
     box.innerHTML = `
@@ -694,6 +695,10 @@
           <button type="button" class="btn primary sm" data-action="${last ? 'tour-finish' : 'tour-next'}">${last ? 'Finish' : 'Next'}${icon('arrow')}</button>
         </div>
       </section>`;
+    // The open form is sized to end above the box (phone), then the outlined item is brought into view.
+    document.body.classList.add('touring');
+    document.body.style.setProperty('--tour-h', box.firstElementChild.offsetHeight + 'px');
+    if (target && target.scrollIntoView) target.scrollIntoView({ block: step.dlg ? 'center' : 'nearest' });
   }
 
   // ---------- Reset ----------
