@@ -342,7 +342,7 @@
   const RESULTS = [
     ['education', 'Students enrolled', 'Students Enrolled', 'cap'],
     ['lifestyle', 'Average guest improvement', 'Guest Improvement', 'heartPulse'],
-    ['agriculture', 'Demand fulfillment', 'Kitchen Demand Met', 'sprout'],
+    ['agriculture', 'Kitchen produce supplied by the farm', 'Kitchen Produce Supplied', 'sprout'],
     ['market', 'Core availability', 'Core Products in Stock', 'cart']
   ];
   const signed = (n) => `${n >= 0 ? '▲' : '▼'} ${Math.abs(round(n))}%`;

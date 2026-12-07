@@ -12,7 +12,7 @@
   const RESULTS = [
     ['education', 'Students enrolled', 'Students enrolled'],
     ['lifestyle', 'Average guest improvement', 'Guest improvement (0–10)'],
-    ['agriculture', 'Demand fulfillment', 'Kitchen demand met'],
+    ['agriculture', 'Kitchen produce supplied by the farm', 'Kitchen produce supplied'],
     ['market', 'Core availability', 'Core products in stock']
   ];
   const pctOf = (c) => Math.round((c.done / (c.total || 1)) * 100);
