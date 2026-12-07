@@ -464,82 +464,147 @@
     const r = S.state.reports.find((x) => S.canReviewReport(x)) || S.state.reports.find((x) => S.canSeeReport(x) && x.author !== me().id && x.status !== 'draft');
     if (r) V.openReport(r.id);
   };
-  const newTaskSteps = (who, prefill, whoText) => [
-    { who, hash: '#tasks', target: '.top-new', title: 'Start a new task', text: 'Select New task at the top of any page. On the next step we open the form for you.' },
-    { who, hash: '#tasks', target: '.dialog', title: 'Fill in the form', text: `Give the task a short title and say what is needed. Choose the objective it supports and the due date. ${whoText} Then select Create task.`, open: () => V.openNewTask(prefill()) },
-    { who, hash: '#tasks', target: LIST, title: 'Find it again', text: 'Your tasks are listed here. Select a task at any time to open it.' }
+  // Small building blocks so every tutorial walks through each box and button.
+  const F = (name) => `.dialog .field:has([name="${name}"])`;
+  const RF = (name) => `.grid-report .field:has([name="${name}"])`;
+  const MENU = (key) => [`#sidebar .nav a[href^="#${key}"]`, `#tabbar a[href^="#${key}"]`, '#tabbar [data-action="more"]'];
+  const TAB = (id) => `.tabs [data-tab="${id}"]`;
+  const CHIP = (id) => `.chip[data-chip="${id}"]`;
+  const menuStep = (key) => ({ hash: '#home', target: MENU(key), title: () => `Open ${navLabel(key)}`, text: () => `In the menu on the left, select ${navLabel(key)}. On a phone the menu is along the bottom.` });
+
+  const newTaskSteps = (who, prefill, assignText) => {
+    const d = { who, hash: '#tasks', dlg: 'new-task', open: () => V.openNewTask(prefill()) };
+    return [
+      { who, ...menuStep('tasks') },
+      { who, hash: '#tasks', target: ['.top-new', '#app [data-action="new-task"]'], title: 'Select New task', text: 'Select the green New task button at the top of the page. A form opens. On the next step we open it for you.' },
+      { ...d, target: F('title'), title: 'Type a title', text: 'In Title, say what must be done in a few words. We typed an example; you can change it.' },
+      { ...d, target: F('description'), title: 'Add the details', text: 'In Description, explain what is needed so the person does not have to ask.' },
+      { ...d, target: F('objective'), title: 'Choose the objective', text: 'Under Objective, choose the goal this task supports. Select the box to see the list.' },
+      { ...d, target: F('owner'), title: 'Choose who does it', text: assignText },
+      { ...d, target: '.dialog .field-row', title: 'Set the dates', text: 'Start is today. Under Due, choose the day the task must be finished.' },
+      { ...d, target: '.dialog .form-actions', title: 'Create the task', text: 'Check the form, then select Create task. Select Cancel if you do not want to save it.' },
+      { who, hash: '#tasks', target: LIST, title: 'Find it again', text: 'After you select Create task, the task appears in this list. Select it at any time to open it.' }
+    ];
+  };
+  const myTask = { hash: '#tasks', dlg: 'my-task', open: openMyTask };
+  const givenTask = { hash: '#tasks', chip: 'mine', dlg: 'given-task', open: openGivenTask };
+  const review = { hash: '#reports', tab: 'review', dlg: 'review', open: openFirstReport };
+  const reviewSteps = (from) => [
+    menuStep('reports'),
+    { hash: '#reports', tab: 'review', target: TAB('review'), title: 'Select To review', text: `To review lists the reports ${from} sent that you have not read yet. The number shows how many are waiting.` },
+    { hash: '#reports', tab: 'review', target: ['.queue', '.grid-report .card'], title: 'Choose a report', text: 'Select Review beside a name to open that report. On the next step we open one for you.' },
+    { ...review, target: '.dialog .timeline', title: 'See its stage', text: 'The line shows where the report is: Draft, Submitted, then Reviewed.' },
+    { ...review, target: '.dialog .r-sec', title: 'Read the report', text: 'Read Accomplishments, Challenges, Next week’s plan and Help needed.' },
+    { ...review, target: [F('comment'), '.dialog .feedback'], title: 'Write your comment', text: 'Under Your review comment, thank them, ask a question or give direction. One or two sentences are enough.' },
+    { ...review, target: ['.dialog button[type="submit"]', '.dialog .form-actions'], title: 'Select Mark reviewed', text: 'Select Mark reviewed. The person sees your comment on their report page.' }
   ];
+  const myReportSteps = (tabName, firstText, sendTo) => [
+    menuStep('reports'),
+    { hash: '#reports', tab: 'mine', target: [TAB('mine'), '.tabs'], title: `Select ${tabName}`, text: `Select ${tabName} at the top of the page.` },
+    { hash: '#reports', tab: 'mine', target: '.grid-report .timeline', title: 'See its stage', text: 'The line shows where your report is: Draft, Submitted, then Reviewed.' },
+    { hash: '#reports', tab: 'mine', target: RF('accomplishments'), title: 'Accomplishments', text: firstText },
+    { hash: '#reports', tab: 'mine', target: RF('challenges'), title: 'Challenges', text: 'Write anything that slowed the work down. You may leave this box empty.' },
+    { hash: '#reports', tab: 'mine', target: RF('nextPlan'), title: 'Next week’s plan', text: 'Write what you will work on next week. This box must be filled in.' },
+    { hash: '#reports', tab: 'mine', target: RF('helpNeeded'), title: 'Help needed', text: 'Write who or what would help you. You may leave this box empty.' },
+    { hash: '#reports', tab: 'mine', target: ['.grid-report button[value="draft"]', '.grid-report .form-actions'], title: 'Save a draft', text: 'Not finished? Select Save draft. Your words are kept and nobody else sees them yet.' },
+    { hash: '#reports', tab: 'mine', target: ['.grid-report button[value="submit"]', '.grid-report .form-actions'], title: 'Send the report', text: `When it is ready, select Submit report. It goes to ${sendTo}. You can still change it until it is reviewed.` },
+    { hash: '#reports', tab: 'mine', target: '.grid-report aside', title: 'Read the reply', text: 'After your report is reviewed, the comment shows here under Feedback.' }
+  ];
+  const ASSIGN = { president: 'Under Assign to, choose the department head who will do the task.', executive: 'Under Assign to, choose the head of one of your departments.', head: 'Under Assign to, choose someone on your team, or yourself.', staff: 'A task you add yourself is assigned to you, so there is nothing to choose here.' };
+
   const TUTORIALS = [
     { id: 'overview', group: 'Start here', title: 'The whole process in 10 steps', roles: ['president', 'executive', 'head', 'staff'], steps: OVERVIEW },
 
     { id: 'task-new-president', group: 'Tasks', title: 'Give a task to a department head', roles: ['president'],
-      steps: newTaskSteps('daniel', () => ({ objective: objFor('lifestyle'), owner: 'grace', title: 'Bring the guest goal for the year', description: 'Bring the number of guests we aim for each session and for the year to our next meeting.' }), 'Under Assign to, choose the department head who will do it.') },
+      steps: newTaskSteps('daniel', () => ({ objective: objFor('lifestyle'), owner: 'grace', title: 'Bring the guest goal for the year', description: 'Bring the number of guests we aim for each session and for the year to our next meeting.' }), ASSIGN.president) },
     { id: 'task-new-executive', group: 'Tasks', title: 'Give a task to a department head', roles: ['executive'],
-      steps: newTaskSteps('jonathan', () => ({ objective: objFor('education'), owner: 'david', title: 'Send the draft syllabus', description: 'Send me the draft syllabus for the first subject before our Monday meeting.' }), 'Under Assign to, choose the head of one of your departments.') },
+      steps: newTaskSteps('jonathan', () => ({ objective: objFor('education'), owner: 'david', title: 'Send the draft syllabus', description: 'Send me the draft syllabus for the first subject before our Monday meeting.' }), ASSIGN.executive) },
     { id: 'task-new-head', group: 'Tasks', title: 'Give a task to someone on my team', roles: ['head'],
-      steps: newTaskSteps('grace', () => ({ objective: objFor('lifestyle'), owner: 'jonah', title: 'Print the sign-up cards', description: 'Print 50 Bible study sign-up cards for the next session.' }), 'Under Assign to, choose someone on your team, or yourself.') },
+      steps: newTaskSteps('grace', () => ({ objective: objFor('lifestyle'), owner: 'jonah', title: 'Print the sign-up cards', description: 'Print 50 Bible study sign-up cards for the next session.' }), ASSIGN.head) },
     { id: 'task-new-staff', group: 'Tasks', title: 'Add a task for myself', roles: ['staff'],
-      steps: newTaskSteps('jonah', () => ({ objective: objFor('lifestyle'), title: 'Call guests who signed up for Bible studies', description: 'Call each guest from the last session who filled in a sign-up card.' }), 'A task you add is assigned to you.') },
+      steps: newTaskSteps('jonah', () => ({ objective: objFor('lifestyle'), title: 'Call guests who signed up for Bible studies', description: 'Call each guest from the last session who filled in a sign-up card.' }), ASSIGN.staff) },
+
     { id: 'task-update', group: 'Tasks', title: 'Update my progress on a task', roles: ['head', 'staff'], steps: [
-      { hash: '#tasks', target: LIST, title: 'Open the task', text: 'Go to Tasks and select the task you worked on. On the next step we open one for you.' },
-      { hash: '#tasks', target: '.dialog', title: 'Show how far you are', text: 'Move the Progress slider. Write a short note about what changed. Then select Save update.', open: openMyTask }
+      menuStep('tasks'),
+      { hash: '#tasks', target: LIST, title: 'Find your task', text: 'Find the task you worked on in the list and select it. On the next step we open one for you.' },
+      { ...myTask, target: '.dialog .facts', title: 'Read the task', text: 'At the top you see who owns the task, who gave it, the dates and the status.' },
+      { ...myTask, target: F('progress'), title: 'Move the Progress slider', text: 'Drag the slider to show how much is done. 50% means half done.' },
+      { ...myTask, target: F('status'), title: 'Set the status', text: 'Choose In progress once you have started the work.' },
+      { ...myTask, target: F('note'), title: 'Write a short note', text: 'Under Update note, say what changed since last time. One sentence is enough.' },
+      { ...myTask, target: ['.dialog button[value="save"]', '.dialog .form-actions'], title: 'Select Save update', text: 'Select Save update. Your department head sees the change right away.' },
+      { ...myTask, target: ['.dialog .notes', '.dialog .sub-h'], title: 'See earlier notes', text: 'Your notes are kept under Updates, with the newest first.' }
     ] },
     { id: 'task-complete', group: 'Tasks', title: 'Mark a task complete', roles: ['head', 'staff'], steps: [
-      { hash: '#tasks', target: LIST, title: 'Open the finished task', text: 'Go to Tasks and select the task you finished. On the next step we open one for you.' },
-      { hash: '#tasks', target: '.dialog', title: 'Mark it complete', text: 'Select Mark complete. The task moves to Completed and your department’s progress goes up right away.', open: openMyTask },
-      { hash: '#tasks', chip: 'done', target: '.chips', title: 'See completed tasks', text: 'Select Completed to see everything that is finished.' }
+      menuStep('tasks'),
+      { hash: '#tasks', target: LIST, title: 'Find the finished task', text: 'Find the task you finished and select it. On the next step we open one for you.' },
+      { ...myTask, target: F('note'), title: 'Add a closing note', text: 'If you like, write a last note under Update note, such as where the finished work is kept.' },
+      { ...myTask, target: ['.dialog button[value="complete"]', '.dialog .form-actions'], title: 'Select Mark complete', text: 'Select the green Mark complete button. Progress goes to 100% and the task is closed.' },
+      { hash: '#tasks', chip: 'done', target: CHIP('done'), title: 'See completed tasks', text: 'Select Completed to see every finished task.' },
+      { hash: '#tasks', chip: 'all', target: CHIP('all'), title: 'Go back to all tasks', text: 'Select All to see every task again.' }
     ] },
     { id: 'task-check', group: 'Tasks', title: 'Check on a task I gave', roles: ['president', 'executive'], steps: [
-      { hash: '#tasks', chip: 'mine', target: '.chips', title: 'See the tasks you gave', text: 'Go to Tasks and select Assigned by me. The label on each task shows whether it is on track, overdue or completed.' },
-      { hash: '#tasks', chip: 'mine', target: '.dialog', title: 'Read the updates', text: 'Select a task to open it. The progress and the owner’s notes are under Updates.', open: openGivenTask }
+      menuStep('tasks'),
+      { hash: '#tasks', chip: 'mine', target: CHIP('mine'), title: 'Select Assigned by me', text: 'Assigned by me shows only the tasks you gave to others.' },
+      { hash: '#tasks', chip: 'mine', target: LIST, title: 'Read the list', text: 'Each row shows the task, its owner, the due date and a label for its status. Select a task to open it.' },
+      { ...givenTask, target: '.dialog .facts', title: 'Read the task', text: 'Here you see the owner, the dates and the status.' },
+      { ...givenTask, target: F('progress'), title: 'See the progress', text: 'The Progress slider shows how far the owner says the work is.' },
+      { ...givenTask, target: ['.dialog .notes', '.dialog .sub-h'], title: 'Read the updates', text: 'The owner’s notes are under Updates, with the newest first.' }
     ] },
     { id: 'task-overdue', group: 'Tasks', title: 'See overdue tasks', roles: ['president', 'executive', 'head', 'staff'], steps: [
-      { hash: '#tasks', chip: 'overdue', target: '.chips', title: 'Overdue', text: 'Go to Tasks and select Overdue to see tasks past their due date.' },
-      { hash: '#tasks', chip: 'week', target: '.chips', title: 'Due this week', text: 'Select Due this week to see what must be finished in the next seven days.' }
+      menuStep('tasks'),
+      { hash: '#tasks', chip: 'overdue', target: CHIP('overdue'), title: 'Select Overdue', text: 'Overdue shows the tasks that are past their due date. The number shows how many there are.' },
+      { hash: '#tasks', chip: 'overdue', target: [LIST, '#app .card', '.chips'], title: 'Open one', text: 'Select a task to open it and see what is holding it up. If the list is empty, nothing is overdue.' },
+      { hash: '#tasks', chip: 'week', target: CHIP('week'), title: 'Select Due this week', text: 'Due this week shows what must be finished in the next seven days.' },
+      { hash: '#tasks', chip: 'all', target: CHIP('all'), title: 'Go back to all tasks', text: 'Select All to see every task again.' }
     ] },
 
-    { id: 'report-weekly', group: 'Reports', title: 'Write my weekly report', roles: ['staff'], steps: [
-      { hash: '#reports', tab: 'mine', target: '.grid-report form', title: 'Open your report', text: 'Select My weekly report in the menu. This one form is all you fill in each week.' },
-      { hash: '#reports', tab: 'mine', target: '.grid-report form', title: 'Fill in two boxes', text: 'Write what you got done under Accomplishments, and what comes next under Next week’s plan. Challenges and Help needed are optional.' },
-      { hash: '#reports', tab: 'mine', target: '.grid-report .form-actions', title: 'Send it', text: 'Select Submit report to send it to your department head. Select Save draft if you want to finish later.' },
-      { hash: '#reports', tab: 'mine', target: '.grid-report aside', title: 'Read the reply', text: 'When your department head has read your report, their comment shows here under Feedback.' }
-    ] },
+    { id: 'report-weekly', group: 'Reports', title: 'Write my weekly report', roles: ['staff'],
+      steps: myReportSteps('This week', 'Write what you got done this week. This box must be filled in.', 'your department head') },
     { id: 'report-review-staff', group: 'Reports', title: 'Review my team’s reports', roles: ['head'], steps: [
-      { hash: '#reports', tab: 'review', target: '.grid-report', title: 'See what is waiting', text: 'Go to Weekly reports. Reports from your team wait under To review. Team this week shows who has not sent one yet.' },
-      { hash: '#reports', tab: 'review', target: '.dialog', title: 'Read and reply', text: 'Select a report to open it. Read it, write a short comment, then select Mark reviewed.', open: openFirstReport }
+      ...reviewSteps('your team'),
+      { hash: '#reports', tab: 'review', target: '.people-status', title: 'See who has not reported', text: 'Team this week shows each person’s report. Select Remind beside anyone marked Missing.' }
     ] },
-    { id: 'report-department', group: 'Reports', title: 'Send my department report', roles: ['head'], steps: [
-      { hash: '#reports', tab: 'mine', target: '.grid-report form', title: 'Open your department report', text: 'Go to Weekly reports and select My department report. This week’s figures are already filled in from your tasks and measures.' },
-      { hash: '#reports', tab: 'mine', target: '.grid-report .form-actions', title: 'Send it', text: 'Change anything you need to, then select Submit report. It goes to the executive over your department.' }
-    ] },
+    { id: 'report-department', group: 'Reports', title: 'Send my department report', roles: ['head'],
+      steps: myReportSteps('My department report', 'The first time you open the report each week, this box is filled in from your tasks and measures. Add anything else worth reporting.', 'the executive over your department') },
     { id: 'report-numbers', group: 'Reports', title: 'Enter this month’s numbers', roles: ['head'], steps: [
-      { hash: '#dashboard', target: '[data-action="monthly"]', title: 'Open the numbers form', text: 'Go to Dashboard and select the button to enter this month’s numbers. On the next step we open it for you.' },
-      { hash: '#dashboard', target: '.dialog', title: 'Type each number', text: 'Type each measure as it stood at the end of the month, then select Save numbers. The dashboards update right away.', open: () => V.openMonthly() }
+      menuStep('dashboard'),
+      { hash: '#dashboard', target: '#app [data-action="monthly"]', title: 'Select the numbers button', text: 'Select the button to enter or edit this month’s numbers. On the next step we open the form for you.' },
+      { hash: '#dashboard', dlg: 'monthly', open: () => V.openMonthly(), target: '.dialog .month-pick', title: 'Choose the month', text: 'Choose this month or last month.' },
+      { hash: '#dashboard', dlg: 'monthly', open: () => V.openMonthly(), target: '.dialog .month-fields', title: 'Type each number', text: 'Type each measure as it stood at the end of the month. The target and the starting point are shown under each box.' },
+      { hash: '#dashboard', dlg: 'monthly', open: () => V.openMonthly(), target: '.dialog .form-actions', title: 'Select Save numbers', text: 'Select Save numbers. Select Cancel if you do not want to save.' },
+      { hash: '#dashboard', target: '.kpi-grid', title: 'See the result', text: 'The dashboard shows the new numbers right away.' }
     ] },
     { id: 'report-review-dept', group: 'Reports', title: 'Review department reports', roles: ['executive'], steps: [
-      { hash: '#reports', tab: 'review', target: '.grid-report', title: 'See what is waiting', text: 'Go to Weekly reports. Reports from your department heads wait under To review.' },
-      { hash: '#reports', tab: 'review', target: '.dialog', title: 'Read and reply', text: 'Select a report to open it. Read it, write a short comment, then select Mark reviewed.', open: openFirstReport },
-      { hash: '#reports', tab: 'departments', target: '.people-status', title: 'See who has reported', text: 'My departments shows which department reports are in. Select Remind beside one that is missing.' }
+      ...reviewSteps('your department heads'),
+      { hash: '#reports', tab: 'departments', target: TAB('departments'), title: 'Select My departments', text: 'My departments shows which department reports are in.' },
+      { hash: '#reports', tab: 'departments', target: '.people-status', title: 'Remind a department', text: 'Select Remind beside a department marked Missing.' }
     ] },
-    { id: 'report-consolidated', group: 'Reports', title: 'Send my consolidated report', roles: ['executive'], steps: [
-      { hash: '#reports', tab: 'mine', target: '.grid-report form', title: 'Open your consolidated report', text: 'Go to Weekly reports and select My consolidated report. Each department’s January deliverables are already filled in.' },
-      { hash: '#reports', tab: 'mine', target: '.grid-report .form-actions', title: 'Send it', text: 'Add your own notes, then select Submit report. It goes to the President.' }
-    ] },
+    { id: 'report-consolidated', group: 'Reports', title: 'Send my consolidated report', roles: ['executive'],
+      steps: myReportSteps('My consolidated report', 'The first time you open the report each week, each department’s January deliverables are filled in for you. Add your own notes.', 'the President') },
     { id: 'report-review-president', group: 'Reports', title: 'Review the executives’ reports', roles: ['president'], steps: [
-      { hash: '#reports', tab: 'review', target: '.grid-report', title: 'See what is waiting', text: 'Go to Weekly reports. The executives’ consolidated reports and the Treasurer’s report wait under To review.' },
-      { hash: '#reports', tab: 'review', target: '.dialog', title: 'Read and reply', text: 'Select a report to open it. Read it, write a short comment, then select Mark reviewed.', open: openFirstReport },
-      { hash: '#reports', tab: 'departments', target: '.people-status', title: 'See who has reported', text: 'All departments shows which reports are in. Select Remind beside one that is missing.' }
+      ...reviewSteps('the executives and the Treasurer'),
+      { hash: '#reports', tab: 'departments', target: TAB('departments'), title: 'Select All departments', text: 'All departments shows which reports are in, for executives and for every department.' },
+      { hash: '#reports', tab: 'departments', target: '.people-status', title: 'Remind someone', text: 'Select Remind beside anyone marked Missing.' }
     ] },
     { id: 'report-president', group: 'Reports', title: 'Download the President’s report', roles: ['president'], steps: [
-      { hash: '#dashboard', target: '[data-action="board-report"]', title: 'Open the report', text: 'Go to Dashboard and select President’s report. On the next step we open it for you.' },
-      { hash: '#dashboard', target: '.dialog', title: 'Download or print', text: 'Choose the quarter, then select Download to save the report, or Print or save as PDF.', open: () => V.openBoardReport() }
+      menuStep('dashboard'),
+      { hash: '#dashboard', target: '#app [data-action="board-report"]', title: 'Select President’s report', text: 'Select the President’s report button near the top. On the next step we open it for you.' },
+      { hash: '#dashboard', dlg: 'board', open: () => V.openBoardReport(), target: ['.dialog [data-action="report-quarter"]', '.dialog .br'], title: 'Choose the quarter', text: 'Choose which quarter the report should cover.' },
+      { hash: '#dashboard', dlg: 'board', open: () => V.openBoardReport(), target: '.dialog .br-preview', title: 'Read the preview', text: 'This is the report as it will be saved. Scroll inside the box to read it.' },
+      { hash: '#dashboard', dlg: 'board', open: () => V.openBoardReport(), target: '.dialog [data-action="report-download"]', title: 'Select Download', text: 'Select Download to save the report as a file you can send.' },
+      { hash: '#dashboard', dlg: 'board', open: () => V.openBoardReport(), target: '.dialog [data-action="report-print"]', title: 'Or print it', text: 'Select Print or save as PDF to print it or keep a PDF copy.' }
     ] },
     { id: 'report-remind', group: 'Reports', title: 'Send a reminder', roles: ['president', 'executive'], steps: [
-      { hash: '#home', target: '#home-followup', title: 'See who is behind', text: 'On Home, Follow-up lists the reports and numbers that are still missing.' },
-      { hash: '#home', target: '#home-followup', title: 'Remind them', text: 'Select Remind beside a name. The reminder shows on that person’s Home page.' }
+      menuStep('home'),
+      { hash: '#home', target: '#home-followup', title: 'Find Follow-up', text: 'Follow-up lists the reports and monthly numbers that are still missing.' },
+      { hash: '#home', target: ['#home-followup [data-action="remind"]', '#home-followup'], title: 'Select Remind', text: 'Select Remind beside a name. A message at the bottom confirms that it was sent.' },
+      { hash: '#home', target: ['#home-followup [data-action="remind-all"]', '#home-followup'], title: 'Remind everyone at once', text: 'When more than one is missing, select Remind all to send them all a reminder.' },
+      { hash: '#home', target: ['section[aria-labelledby="att-h"]', '#app .card'], title: 'Where reminders appear', text: 'The person sees the reminder on their own Home page, under Needs your attention.' }
     ] },
     { id: 'report-history', group: 'Reports', title: 'Read past reports', roles: ['president', 'executive', 'head', 'staff'], steps: [
-      { hash: '#reports', tab: 'history', target: '.tabs', title: 'Open History', text: 'Go to Weekly reports and select History. Select any report to read it again.' }
+      menuStep('reports'),
+      { hash: '#reports', tab: 'history', target: TAB('history'), title: 'Select History', text: 'History keeps every report that was sent, with the newest first.' },
+      { hash: '#reports', tab: 'history', target: ['.history', '#app .card'], title: 'Open a report', text: 'Select any report to read it again, with its review comment.' }
     ] }
   ];
   const tutorial = () => TUTORIALS.find((t) => t.id === U.ui.tourId) || TUTORIALS[0];
@@ -571,16 +636,20 @@
     runTourStep();
   }
 
+  let dlgKey = null;
   function runTourStep() {
     const step = tourSteps()[U.ui.tour];
     if (!step) { endTour(); return; }
+    // Steps inside the same form keep it open, so anything typed stays.
+    if (step.dlg && step.dlg === dlgKey && U.dialogOpen()) { renderTour(); return; }
     U.closeDialog(false);
+    dlgKey = null;
     const who = stepWho(step);
     if (S.user().id !== who) { S.setUser(who); V.resetViewState(); }
     if (step.tab) V.V.reportTab = step.tab;
     if (step.chip) V.V.taskChip = step.chip;
     go(step.hash === '#dashboard' ? homeDash() : step.hash);
-    if (step.open) setTimeout(() => { step.open(); renderTour(); }, 30);
+    if (step.open) setTimeout(() => { step.open(); dlgKey = step.dlg || null; renderTour(); }, 30);
   }
 
   function endTour(finished = false) {
@@ -607,16 +676,19 @@
     const steps = tourSteps();
     const step = steps[i];
     const who = S.person(stepWho(step));
-    const target = document.querySelector(step.target);
-    if (target) { target.classList.add('tour-target'); if (!step.open && target.scrollIntoView) target.scrollIntoView({ block: 'nearest' }); }
+    // The first selector that is on screen wins (menus differ between computer and phone).
+    let target = null;
+    [].concat(step.target).some((sel) => (target = [...document.querySelectorAll(sel)].find((el) => el.getClientRects().length)));
+    if (target) { target.classList.add('tour-target'); if (target.scrollIntoView) target.scrollIntoView({ block: step.dlg ? 'center' : 'nearest' }); }
     const last = i === steps.length - 1;
+    const val = (x) => (typeof x === 'function' ? x() : x);
     box.innerHTML = `
       <section class="tour-card" aria-label="Tutorial" aria-live="polite">
         <div class="tour-top"><span>${esc(tutorial().title)} · step ${i + 1} of ${steps.length}</span><button type="button" class="icon-btn sm" data-action="tour-exit" aria-label="Close tutorial">${icon('close')}</button></div>
         <div class="tour-bar"><span style="width:${((i + 1) / steps.length) * 100}%"></span></div>
         <div class="tour-who">${avatar(who, 'sm')}<span>Sample account: <b>${esc(who.name)}</b></span></div>
-        <h2>${esc(step.title)}</h2>
-        <p>${esc(step.text)}</p>
+        <h2>${esc(val(step.title))}</h2>
+        <p>${esc(val(step.text))}</p>
         <div class="tour-actions">
           <button type="button" class="btn ghost sm" data-action="tour-back" ${i === 0 ? 'disabled' : ''}>Back</button>
           <button type="button" class="btn primary sm" data-action="${last ? 'tour-finish' : 'tour-next'}">${last ? 'Finish' : 'Next'}${icon('arrow')}</button>
