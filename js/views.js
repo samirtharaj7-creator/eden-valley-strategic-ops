@@ -320,7 +320,7 @@
     const tabs = list.length ? `
       <nav class="pill-tabs" aria-label="Choose a dashboard">
         <a href="#dashboard" class="${!deptId ? 'on' : ''}" ${!deptId ? 'aria-current="page"' : ''}>${u.role === 'president' ? 'Entire institution' : 'My departments'}</a>
-        ${list.map((d) => `<a href="#dashboard-${d.id}" class="${deptId === d.id ? 'on' : ''}" ${deptId === d.id ? 'aria-current="page"' : ''}><span class="dot" style="--dot:${U.DEPT_COLOR[d.id]}"></span>${esc(d.name)}</a>`).join('')}
+        ${list.map((d) => `<a href="#dashboard-${d.id}" title="${esc(d.name)}" class="${deptId === d.id ? 'on' : ''}" ${deptId === d.id ? 'aria-current="page"' : ''}><span class="dot" style="--dot:${U.DEPT_COLOR[d.id]}"></span>${esc(d.name)}</a>`).join('')}
       </nav>` : '';
 
     return tabs + (deptId ? departmentDashboard(deptId) : u.role === 'executive' ? portfolioDashboard() : institutionDashboard());
@@ -1075,7 +1075,7 @@
     const dep = V.strategyDept;
     const tabs = `<nav class="pill-tabs" aria-label="Choose a department">
         <button type="button" class="${!dep ? 'on' : ''}" data-action="strategy-dept" data-dept="">All departments</button>
-        ${S.state.departments.map((d) => `<button type="button" class="${dep === d.id ? 'on' : ''}" data-action="strategy-dept" data-dept="${d.id}"><span class="dot" style="--dot:${U.DEPT_COLOR[d.id]}"></span>${esc(d.name)}</button>`).join('')}
+        ${S.state.departments.map((d) => `<button type="button" title="${esc(d.name)}" class="${dep === d.id ? 'on' : ''}" data-action="strategy-dept" data-dept="${d.id}"><span class="dot" style="--dot:${U.DEPT_COLOR[d.id]}"></span>${esc(d.name)}</button>`).join('')}
         <button type="button" class="${dep === 'map' ? 'on' : ''}" data-action="strategy-dept" data-dept="map">${icon('strategy')}Pillar map</button>
       </nav>`;
     const inst = S.state.institution || {};
