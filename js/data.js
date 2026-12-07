@@ -98,7 +98,51 @@
     const examples={leadership:[['daniel','Please add this week’s department updates by Friday so we can review the priorities together.'],['grace','The Lifestyle Center summary is ready for review.']],lifestyle:[['grace','Please share any guest feedback themes before our team huddle.'],['maya','I have added the follow-up notes from this week.']],education:[['david','Course completion updates are due before Thursday’s planning meeting.'],['amara','I will bring the latest advisor notes.']],farm:[['peter','The kitchen forecast is updated. Please check the handoff volumes.'],['priya','I will confirm the final harvest count this afternoon.']],store:[['ruth','Please flag slow-moving items as you complete inventory checks.'],['omar','The first count is complete and ready for review.']],administration:[['hannah','Please update the compliance tracker before our weekly check-in.'],['nina','The outstanding evidence list is nearly complete.']]};
     const messages=Object.entries(examples).flatMap(([channel,items])=>items.map(([author,text],i)=>({id:'m'+channel+i,channel,author,text,at:new Date(Date.now()-(2-i)*86400000).toISOString()})));
     const snapshots=departments.flatMap(d=>Array.from({length:8},(_,i)=>({department:d.id,week:monday(new Date(Date.now()-(7-i)*7*86400000)),implementation:Math.round(19+i*6+departments.indexOf(d)*2),outcome:Math.round(22+i*7+departments.indexOf(d))})));
-    return {version:1,currentUser:'daniel',departments,people,pillars,objectives,kpis,tasks,reports,channels,messages,snapshots,nextId:100};
+    const {mail,mailbox}=seedMail(people);
+    return {version:1,currentUser:'daniel',departments,people,pillars,objectives,kpis,tasks,reports,channels,messages,snapshots,mail,mailbox,nextId:100};
   }
-  window.EVData={seed,day,monday};
+
+  // Sample internal email. Each thread is a list of [from, to, hoursAgo, body]; replies share the thread.
+  function seedMail(people){
+    const everyone=people.map(p=>p.id);
+    const heads=['grace','david','peter','ruth','hannah'];
+    const threads=[
+      ['Strategy review on Thursday',[
+        ['daniel',heads,26,'Dear team,\n\nWe will meet on Thursday at 10:00 in the conference room to review first-quarter progress on the strategic plan. Please bring your department’s top three wins, one area where you are behind, and the support you need.\n\nThank you for all your work this quarter.\n\nDr. Reyes'],
+        ['grace',['daniel','david','peter','ruth','hannah'],20,'Thank you, Dr. Reyes. I will bring the spring enrollment numbers and the aftercare pilot results. Could we add ten minutes for the hydrotherapy room repairs?\n\nGrace'],
+        ['daniel',['grace'],3,'Yes, let’s add it to the agenda. Please send me a short cost estimate beforehand if you have one.\n\nDr. Reyes']]],
+      ['Updated staff handbook',[
+        ['hannah',everyone.filter(id=>id!=='hannah'),40,'Hello everyone,\n\nThe updated staff handbook is now in the shared drive under Administration › Policies. The main changes are the new leave request steps and the updated Sabbath duty roster.\n\nPlease read it by the end of next week and let me know if you have questions.\n\nBlessings,\nHannah Cole\nAdministration Director']]],
+      ['Question about the aftercare check-in',[
+        ['maya',['grace'],5,'Hi Grace,\n\nFor the aftercare check-in calls, should we call guests two weeks or one month after they leave? I would like to set up the schedule this week.\n\nThanks,\nMaya']]],
+      ['Greenhouse heating quote',[
+        ['peter',['daniel'],22,'Dr. Reyes,\n\nWe received the quote for the new greenhouse heating system: $18,400 installed. It would let us start seedlings four weeks earlier and should lift the spring harvest by about 15%.\n\nI can share the full quote before the strategy review.\n\nPeter']]],
+      ['Register replacement budget',[
+        ['ruth',['hannah'],75,'Hi Hannah,\n\nOne of the two store registers keeps freezing at busy times. A replacement is about $1,200. Is there room in this quarter’s budget, or should I plan it for next quarter?\n\nRuth'],
+        ['hannah',['ruth'],52,'Hi Ruth,\n\nThere is room this quarter. Please send me the quote and I will approve it.\n\nHannah']]],
+      ['Spring session schedule',[
+        ['grace',['maya','jonah','leila'],23,'Hi team,\n\nThe spring session starts on March 3 with 40 guests. The draft schedule is in our department folder. Please check your shifts and tell me about any conflicts by Friday.\n\nThank you,\nGrace']]],
+      ['Graduation planning',[
+        ['david',['amara','eli','sofia'],46,'Team,\n\nLet’s start planning the spring graduation. Sofia, could you confirm the placement list? Eli, please draft the program order.\n\nDavid']]],
+      ['Harvest crew this week',[
+        ['peter',['noah','priya','lucas'],10,'Morning all,\n\nWe will need two extra people on the harvest crew on Wednesday and Thursday. Noah, please arrange the rotation. Priya, please confirm the kitchen deliveries.\n\nPeter']]],
+      ['Holiday opening hours',[
+        ['ruth',['iris','omar','tessa'],28,'Hi everyone,\n\nThe store will open at 9:00 instead of 8:00 during the holiday week. Tessa, please update the sign and the website note.\n\nRuth']]],
+      ['Board report draft',[
+        ['daniel',['hannah'],98,'Hannah,\n\nCould you prepare the first draft of the board report with the department summaries? A two-page outline is enough for now.\n\nThank you,\nDr. Reyes'],
+        ['hannah',['daniel'],74,'Dr. Reyes,\n\nThe outline is in the leadership folder. I added the budget summary at the end.\n\nHannah']]]
+    ];
+    const mail=[],mailbox={};let n=1;
+    const box=id=>(mailbox[id]=mailbox[id]||{read:{},archived:{},starred:{}});
+    threads.forEach(([subject,msgs])=>{
+      const thread='e'+n;
+      msgs.forEach(([from,to,hours,body],i)=>{
+        const m={id:'e'+n++,thread,from,to,subject:i?'Re: '+subject:subject,body,at:new Date(Date.now()-hours*3600000).toISOString()};
+        mail.push(m);
+        if(hours>48)to.forEach(id=>{box(id).read[m.id]=true;});
+      });
+    });
+    return {mail,mailbox};
+  }
+  window.EVData={seed,seedMail,day,monday};
 })();

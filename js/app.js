@@ -10,6 +10,7 @@
   const { esc, icon, avatar } = U;
 
   S.init();
+  S.session();
 
   const $ = (sel) => document.querySelector(sel);
   const me = () => S.user();
@@ -23,10 +24,12 @@
     tasks: { label: 'Tasks', icon: 'tasks', view: () => V.tasks() },
     reports: { label: 'Weekly reports', short: 'Reports', icon: 'reports', view: () => V.reports() },
     strategy: { label: 'Strategy', icon: 'strategy', view: () => V.strategy() },
+    mail: { label: 'Mail', icon: 'mail', view: (sub) => V.mail(sub) },
     chat: { label: 'Team chat', icon: 'chat', view: () => V.chat() },
-    team: { label: 'Team', icon: 'team', view: () => V.team() }
+    team: { label: 'Team', icon: 'team', view: () => V.team() },
+    accounts: { label: 'Accounts', icon: 'shield', view: () => V.accounts() }
   };
-  const NAV = ['home', 'dashboard', 'tasks', 'reports', 'strategy', 'chat', 'team'];
+  const nav = () => ['home', 'dashboard', 'tasks', 'reports', 'mail', 'strategy', 'chat', 'team', ...(S.isAdmin() ? ['accounts'] : [])];
 
   function parseHash() {
     const raw = location.hash.replace(/^#\/?/, '');
@@ -41,7 +44,7 @@
 
   // ---------- Badges ----------
   function badges() {
-    return { tasks: V.myTaskAlerts().length, reports: V.reportBadge(), chat: V.chatBadge() };
+    return { tasks: V.myTaskAlerts().length, reports: V.reportBadge(), chat: V.chatBadge(), mail: S.unreadMail() };
   }
   const badge = (n) => (n ? `<span class="badge" aria-label="${n} waiting">${n}</span>` : '');
 
@@ -53,17 +56,18 @@
         <a href="#home" aria-label="Eden Valley home"><img src="assets/logo-white.png" alt="Eden Valley"></a>
         <span>Strategic plan 2023–2028</span>
       </div>
-      <button type="button" class="profile" data-action="switch-person" aria-label="Switch person (currently ${esc(u.name)})">
-        ${avatar(u)}<span class="profile-text"><b>${esc(u.name)}</b><small>${esc(u.role === 'president' ? 'President' : u.title)}</small></span>${icon('swap', 'profile-swap')}
+      <button type="button" class="profile" data-action="account" aria-label="My account (signed in as ${esc(u.name)})">
+        ${avatar(u)}<span class="profile-text"><b>${esc(u.name)}</b><small>${esc(u.role === 'president' ? 'President' : u.title)}</small></span>${icon('chevron', 'profile-swap')}
       </button>
       <nav class="nav" aria-label="Main">
-        ${NAV.map((key) => {
+        ${nav().map((key) => {
           const r = ROUTES[key];
           const on = route === key;
           return `<a href="${key === 'dashboard' ? homeDash() : '#' + key}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(r.icon)}<span>${r.label}</span>${badge(b[key])}</a>`;
         }).join('')}
       </nav>
       <div class="side-foot">
+        <button type="button" class="side-link" data-action="sign-out">${icon('logout')}Sign out</button>
         <button type="button" class="side-link" data-action="tour-start">${icon('play')}Guided demo</button>
         <button type="button" class="side-link" data-action="reset">${icon('refresh')}Reset demo data</button>
         <p class="sample-note">${icon('eye')}Sample data, saved in this browser only. All names are fictional.</p>
@@ -94,15 +98,15 @@
       </div>
       <button type="button" class="icon-btn mob-search" data-action="mobile-search" aria-label="Search">${icon('search')}</button>
       <button type="button" class="btn primary top-new" data-action="new-task">${icon('plus')}<span>New task</span></button>
-      <button type="button" class="top-avatar" data-action="switch-person" aria-label="Switch person">${avatar(me())}</button>`;
+      <button type="button" class="top-avatar" data-action="account" aria-label="My account">${avatar(me())}</button>`;
   }
 
   // ---------- Phone tab bar ----------
   function tabbar(route, b) {
     const items = [['home', 'Home'], ['dashboard', 'Dashboard'], ['tasks', 'Tasks'], ['reports', 'Reports']];
-    const moreOn = ['strategy', 'chat', 'team'].includes(route);
+    const moreOn = ['mail', 'strategy', 'chat', 'team', 'accounts'].includes(route);
     return items.map(([key, label]) => `<a href="${key === 'dashboard' ? homeDash() : '#' + key}" class="${route === key ? 'on' : ''}" ${route === key ? 'aria-current="page"' : ''}>${icon(ROUTES[key].icon)}<span>${label}</span>${badge(b[key])}</a>`).join('')
-      + `<button type="button" class="${moreOn ? 'on' : ''}" data-action="more">${icon('more')}<span>More</span>${badge(b.chat)}</button>`;
+      + `<button type="button" class="${moreOn ? 'on' : ''}" data-action="more">${icon('more')}<span>More</span>${badge(b.chat + b.mail)}</button>`;
   }
 
   function openMore() {
@@ -111,10 +115,13 @@
       kind: 'sheet',
       title: 'More',
       body: `<div class="sheet-list">
-        <a href="#strategy" data-close>${icon('strategy')}Strategy</a>
+        <a href="#mail" data-close>${icon('mail')}Mail${badge(b.mail)}</a>
         <a href="#chat" data-close>${icon('chat')}Team chat${badge(b.chat)}</a>
+        <a href="#strategy" data-close>${icon('strategy')}Strategy</a>
         <a href="#team" data-close>${icon('team')}Team</a>
-        <button type="button" data-action="switch-person">${icon('swap')}Switch person</button>
+        ${S.isAdmin() ? `<a href="#accounts" data-close>${icon('shield')}Accounts</a>` : ''}
+        <button type="button" data-action="account">${icon('user')}My account</button>
+        <button type="button" data-action="sign-out">${icon('logout')}Sign out</button>
         <button type="button" data-action="tour-start">${icon('play')}Guided demo</button>
         <button type="button" data-action="reset">${icon('refresh')}Reset demo data</button>
         <p class="sample-note">${icon('eye')}Sample data, saved in this browser only. All names are fictional.</p>
@@ -124,11 +131,13 @@
 
   // ---------- Render ----------
   function render() {
-    if (!U.ui.onboarded) { showWelcome(); return; }
+    if (!S.session()) { showSignIn(); return; }
+    if (S.account(me().id).mustChange) { showNewPassword(); return; }
     $('#welcome').hidden = true;
     document.body.classList.remove('welcome-open');
 
     const { route, sub } = parseHash();
+    if (route === 'mail' && sub) S.markThreadRead(sub);
 
     // Opening a chat channel marks it read before badges are counted.
     if (route === 'chat') {
@@ -142,12 +151,16 @@
     $('#topbar').innerHTML = topbar(route, sub);
     $('#tabbar').innerHTML = tabbar(route, b);
     $('#app').innerHTML = ROUTES[route].view(sub);
-    document.title = `${route === 'dashboard' && sub ? deptName(sub) : ROUTES[route].label} · Eden Valley Strategic Operations`;
+    document.title = `${route === 'dashboard' && sub ? deptName(sub) : route === 'mail' && sub && S.thread(sub) ? S.thread(sub).subject : ROUTES[route].label} · Eden Valley Strategic Operations`;
 
     C.mount($('#app'));
     bindSearch($('#search'), $('#search-results'));
     if (route === 'chat') {
       const box = $('#messages');
+      if (box) box.scrollTop = box.scrollHeight;
+    }
+    if (route === 'mail' && sub) {
+      const box = document.querySelector('.mail-msgs');
       if (box) box.scrollTop = box.scrollHeight;
     }
     renderTour();
@@ -196,52 +209,144 @@
     </div>`;
   }
 
-  function showWelcome() {
+  // ---------- Sign-in screen ----------
+  function showSignIn(message = '') {
+    const w = $('#welcome');
+    w.hidden = false;
+    document.body.classList.add('welcome-open');
+    $('#tour').innerHTML = '';
+    w.innerHTML = `
+      <div class="welcome-inner signin">
+        <img class="welcome-logo" src="assets/logo.webp" alt="Eden Valley Institute of Wellness">
+        <div class="signin-grid">
+          <section class="signin-card" aria-labelledby="signin-h">
+            <h1 id="signin-h">Sign in</h1>
+            <p class="lede">Strategic Operations for Eden Valley staff.</p>
+            <form id="signin-form" class="stack-form" novalidate>
+              <label class="field"><span>Work email</span><input type="email" name="email" autocomplete="username" placeholder="name@eden-valley.org" required></label>
+              <div class="field">
+                <span><label for="signin-pw">Password</label></span>
+                <div class="pw-wrap"><input id="signin-pw" type="password" name="password" autocomplete="current-password" required><button type="button" class="pw-toggle" data-action="toggle-pw" aria-label="Show password" aria-pressed="false">${icon('eye')}</button></div>
+              </div>
+              <label class="check"><input type="checkbox" name="remember" checked> Keep me signed in on this device</label>
+              <p class="form-error" role="alert" ${message ? '' : 'hidden'}>${esc(message)}</p>
+              <button type="submit" class="btn primary full">${icon('lock')}Sign in</button>
+              <button type="button" class="link-btn" data-action="forgot">Forgot your password?</button>
+            </form>
+          </section>
+          <section class="demo-accounts" aria-labelledby="demo-h">
+            <h2 id="demo-h">Try a demo account</h2>
+            <p>Every demo account uses the password <code>${esc(S.DEMO_PASSWORD)}</code>. Choose a role to sign in as that person.</p>
+            <div id="welcome-picker">${pickerHtml()}</div>
+            <button type="button" class="btn secondary" data-action="tour-start">${icon('play')}Or take the 5-minute guided demo</button>
+          </section>
+        </div>
+        <p class="sample-note">${icon('eye')}This is a demonstration with sample data. Accounts, passwords and email are saved in this browser only, and all names are fictional.</p>
+      </div>`;
+    const form = $('#signin-form');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      const err = form.querySelector('.form-error');
+      const btn = form.querySelector('[type=submit]');
+      btn.disabled = true;
+      try {
+        const id = await S.signIn(f.get('email'), f.get('password'));
+        S.startSession(id, f.get('remember') === 'on');
+        V.resetViewState();
+        U.ui.onboarded = true;
+        U.saveUi();
+        if (location.hash !== '#home') history.replaceState(null, '', '#home');
+        render();
+        if (!S.account(id).mustChange) U.toast(`Welcome, ${U.firstName(S.person(id))}.`);
+      } catch (ex) {
+        err.textContent = ex.message;
+        err.hidden = false;
+        btn.disabled = false;
+        form.querySelector('[name=password]').select();
+      }
+    });
+    if (!message) form.querySelector('[name=email]').focus();
+  }
+
+  // First sign-in with a temporary password: choose a new one before going on.
+  function showNewPassword() {
     const w = $('#welcome');
     w.hidden = false;
     document.body.classList.add('welcome-open');
     w.innerHTML = `
-      <div class="welcome-inner">
+      <div class="welcome-inner signin">
         <img class="welcome-logo" src="assets/logo.webp" alt="Eden Valley Institute of Wellness">
-        <h1>Strategic Operations</h1>
-        <p class="lede">See how strategy, delegation and weekly reporting work together at Eden Valley. Choose who you want to be.</p>
-        <div id="welcome-picker">${pickerHtml()}</div>
-        <div class="welcome-foot">
-          <button type="button" class="btn secondary" data-action="tour-start">${icon('play')}Start the guided demo</button>
-          <span class="muted">A 5-minute walk through one full week, step by step.</span>
-        </div>
-        <p class="sample-note">${icon('eye')}This is a demonstration with sample data. Changes are saved in this browser only, and all names are fictional.</p>
+        <section class="signin-card solo" aria-labelledby="np-h">
+          <h1 id="np-h">Choose your password</h1>
+          <p class="lede">Welcome, ${esc(U.firstName(me()))}. You signed in with a temporary password, so please choose your own.</p>
+          <form id="np-form" class="stack-form">
+            <label class="field"><span>New password <small>At least 8 characters</small></span><input type="password" name="next" autocomplete="new-password" minlength="8" required autofocus></label>
+            <label class="field"><span>Repeat new password</span><input type="password" name="confirm" autocomplete="new-password" minlength="8" required></label>
+            <p class="form-error" role="alert" hidden></p>
+            <button type="submit" class="btn primary full">Save and continue</button>
+            <button type="button" class="link-btn" data-action="sign-out">Sign out</button>
+          </form>
+        </section>
       </div>`;
-    const first = w.querySelector('.role-card');
-    if (first) first.focus();
+    const form = $('#np-form');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      try {
+        await S.changePassword('', f.get('next'), f.get('confirm'));
+        render();
+        U.toast('Password saved. Welcome to Strategic Operations.');
+      } catch (ex) {
+        const err = form.querySelector('.form-error');
+        err.textContent = ex.message;
+        err.hidden = false;
+      }
+    });
+    form.querySelector('[name=next]').focus();
   }
 
-  function openPicker() {
-    U.openDialog({ title: 'Switch person', wide: true, body: `<div id="dialog-picker">${pickerHtml()}</div>` });
+  function signOut() {
+    U.closeDialog(false);
+    if (U.ui.tour !== null) endTour();
+    S.endSession();
+    V.resetViewState();
+    history.replaceState(null, '', '#home');
+    render();
+    U.toast('You are signed out.');
+  }
+
+  function openForgot() {
+    U.openDialog({
+      title: 'Forgot your password?',
+      body: `<p>Please contact the Administration office. They can reset your password and give you a temporary one.</p>
+        <p class="muted">In this demo, Hannah Cole (Administration Director) and Dr. Reyes can reset passwords from the Accounts page.</p>
+        <div class="form-actions"><button type="button" class="btn primary" data-close>OK</button></div>`
+    });
   }
 
   function pickerHost(el) { return el.closest('#welcome-picker, #dialog-picker'); }
 
+  // A demo pick fills in the sign-in form and signs in with the demo password.
   function choosePerson(id) {
-    S.setUser(id);
-    V.resetViewState();
-    U.ui.onboarded = true;
-    U.saveUi();
-    U.closeDialog(false);
-    go('#home');
-    U.toast(`You are now ${S.person(id).name}.`);
+    const form = $('#signin-form');
+    if (!form) return;
+    form.querySelector('[name=email]').value = S.account(id).email;
+    form.querySelector('[name=password]').value = S.DEMO_PASSWORD;
+    form.requestSubmit();
   }
 
   // ---------- Search ----------
   function searchIndex() {
     const u = me();
     const items = [];
-    NAV.forEach((k) => items.push({ kind: 'Page', label: ROUTES[k].label, attrs: `data-go="${k === 'dashboard' ? homeDash() : '#' + k}"` }));
+    nav().forEach((k) => items.push({ kind: 'Page', label: ROUTES[k].label, attrs: `data-go="${k === 'dashboard' ? homeDash() : '#' + k}"` }));
     if (u.role === 'president') S.state.departments.forEach((d) => items.push({ kind: 'Dashboard', label: d.name, attrs: `data-go="#dashboard-${d.id}"` }));
     S.visibleTasks().forEach((t) => items.push({ kind: 'Task', label: t.title, extra: deptName(S.objective(t.objective).department), attrs: `data-action="open-task" data-id="${esc(t.id)}"` }));
     S.state.objectives.forEach((o) => items.push({ kind: 'Objective', label: o.title, extra: deptName(o.department), attrs: `data-action="open-objective" data-dept="${esc(o.department)}"` }));
     S.state.kpis.filter((k) => S.canSeeDepartment(k.department)).forEach((k) => items.push({ kind: 'Measure', label: k.name, extra: deptName(k.department), attrs: `data-go="#dashboard-${k.department}"` }));
     S.state.people.forEach((p) => items.push({ kind: 'Person', label: p.name, extra: p.title, attrs: `data-go="#team"` }));
+    S.threads().forEach((t) => items.push({ kind: 'Email', label: t.subject, extra: S.person(t.last.from)?.name, attrs: `data-go="#mail-${esc(t.id)}"` }));
     return items;
   }
 
@@ -310,6 +415,7 @@
   ];
 
   function startTour() {
+    if (!S.session()) S.startSession(TOUR[0].who, false);
     U.ui.tour = 0;
     U.ui.onboarded = true;
     U.saveUi();
@@ -419,7 +525,49 @@
       case 'open-report': V.openReport(el.dataset.id); break;
       case 'update-kpi': V.openKpi(el.dataset.id); break;
       case 'remind': try { V.remind(el.dataset.person); render(); } catch (err) { U.toast(err.message, 'error'); } break;
-      case 'switch-person': openPicker(); break;
+      case 'account': U.closeDialog(false); V.openAccount(); break;
+      case 'sign-out': signOut(); break;
+      case 'forgot': openForgot(); break;
+      case 'toggle-pw': {
+        const input = el.parentElement.querySelector('input');
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        el.setAttribute('aria-pressed', String(show));
+        el.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        break;
+      }
+      case 'compose': V.openCompose(); break;
+      case 'mail-folder': VS.mailFolder = el.dataset.folder; go('#mail'); break;
+      case 'mail-star': S.toggleStar(el.dataset.id); render(); break;
+      case 'mail-archive': {
+        const on = el.dataset.on === '1';
+        S.setArchived(el.dataset.id, on);
+        U.toast(on ? 'Archived.' : 'Moved to the inbox.');
+        go('#mail');
+        break;
+      }
+      case 'mail-reply': V.replyTo(el.dataset.id, 'one'); break;
+      case 'mail-reply-all': V.replyTo(el.dataset.id, 'all'); break;
+      case 'mail-forward': V.replyTo(el.dataset.id, 'forward'); break;
+      case 'add-person': V.openAddPerson(); break;
+      case 'acct-dept': VS.acctDept = el.dataset.dept; render(); break;
+      case 'acct-reset': V.confirmResetPassword(el.dataset.id); break;
+      case 'acct-reset-confirm':
+        S.resetPassword(el.dataset.id).then((temp) => { U.closeDialog(false); V.showTempPassword(S.person(el.dataset.id), temp, false); render(); }).catch((err) => U.toast(err.message, 'error'));
+        break;
+      case 'acct-toggle':
+        try {
+          const turnOn = !S.account(el.dataset.id).active;
+          S.setActive(el.dataset.id, turnOn);
+          U.toast(`${S.person(el.dataset.id).name} ${turnOn ? 'can sign in again' : 'can no longer sign in'}.`);
+          render();
+        } catch (err) { U.toast(err.message, 'error'); }
+        break;
+      case 'copy-temp': {
+        const text = $('#temp-pw')?.textContent || '';
+        (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => U.toast('Copied.')).catch(() => U.toast('Select the password and copy it.', 'error'));
+        break;
+      }
       case 'more': openMore(); break;
       case 'mobile-search': openMobileSearch(); break;
       case 'task-chip': VS.taskChip = el.dataset.chip; U.closeDialog(false); go('#tasks'); break;
@@ -438,6 +586,7 @@
       case 'reset': confirmReset(); break;
       case 'reset-confirm':
         S.reset();
+        S.endSession();
         V.resetViewState();
         Object.assign(U.ui, { onboarded: false, seen: {}, tour: null });
         U.saveUi();
@@ -464,17 +613,18 @@
     e.preventDefault();
     const handler = V.forms[form.dataset.form];
     if (!handler) return;
-    try {
-      handler(form, e.submitter);
-      render();
-      if (form.dataset.form === 'chat') {
-        markSeen(V.V.channel);
-        const input = $('#chat-input');
-        if (input) input.focus();
-      }
-    } catch (err) {
-      U.toast(err.message, 'error');
-    }
+    const submitter = e.submitter;
+    Promise.resolve()
+      .then(() => handler(form, submitter))
+      .then(() => {
+        render();
+        if (form.dataset.form === 'chat') {
+          markSeen(V.V.channel);
+          const input = $('#chat-input');
+          if (input) input.focus();
+        }
+      })
+      .catch((err) => U.toast(err.message, 'error'));
   });
 
   document.addEventListener('change', (e) => {
@@ -491,7 +641,7 @@
     }
     // "/" jumps to search when not typing.
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
-    if (e.key === '/' && !typing && !U.dialogOpen() && U.ui.onboarded) {
+    if (e.key === '/' && !typing && !U.dialogOpen() && S.session()) {
       const s = $('#search');
       if (s && s.offsetParent) { e.preventDefault(); s.focus(); }
     }

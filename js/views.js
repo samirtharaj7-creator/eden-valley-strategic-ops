@@ -14,13 +14,13 @@
   const V = {
     taskChip: 'all', taskMode: 'list', showFilters: false,
     filters: { department: '', status: '', pillar: '', owner: '' },
-    reportTab: null, channel: null, strategyDept: null
+    reportTab: null, channel: null, strategyDept: null, mailFolder: 'inbox', acctDept: ''
   };
   function resetViewState() {
     Object.assign(V, {
       taskChip: 'all', showFilters: false,
       filters: { department: '', status: '', pillar: '', owner: '' },
-      reportTab: null, channel: null, strategyDept: null
+      reportTab: null, channel: null, strategyDept: null, mailFolder: 'inbox', acctDept: ''
     });
   }
 
@@ -139,6 +139,8 @@
       const reviewed = S.state.reports.find((r) => r.author === u.id && r.status === 'reviewed' && r.reviewComment);
       if (reviewed) add('green', 'chat', `${personName(reviewed.reviewer)} reviewed your report`, `“${reviewed.reviewComment}”`, `data-action="open-report" data-id="${esc(reviewed.id)}"`);
     }
+    const unreadThreads = S.folder('inbox').filter(S.threadUnread);
+    if (unreadThreads.length) add('blue', 'mail', `${unreadThreads.length} unread email${unreadThreads.length > 1 ? 's' : ''}`, unreadThreads.slice(0, 2).map((t) => t.subject).join(' · '), unreadThreads.length === 1 ? `data-go="#mail-${esc(unreadThreads[0].id)}"` : `data-go="#mail"`);
     return items;
   }
 
@@ -777,6 +779,330 @@
   }
 
   // =========================================================
+  // MAIL (internal email)
+  // =========================================================
+  const FOLDERS = [['inbox', 'Inbox', 'inbox'], ['starred', 'Starred', 'star'], ['sent', 'Sent', 'send'], ['archive', 'Archive', 'archive']];
+
+  function fmtMailTime(iso, long = false) {
+    const d = U.toDate(iso);
+    const sameDay = d.toDateString() === new Date().toDateString();
+    if (sameDay && !long) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const date = d.toLocaleDateString(undefined, { weekday: long ? 'short' : undefined, month: 'short', day: 'numeric' });
+    return long ? `${date}, ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : date;
+  }
+
+  function namesList(ids, max = 3) {
+    const u = me();
+    const sorted = [...ids].sort((a, b) => (a === u.id ? -1 : b === u.id ? 1 : 0));
+    const names = sorted.map((id) => (id === u.id ? 'me' : personName(id)));
+    if (names.length <= max) return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0] || '';
+    return `${names.slice(0, max - 1).join(', ')} and ${names.length - max + 1} others`;
+  }
+
+  function threadRow(t, openId, folderName) {
+    const u = me();
+    const unread = S.threadUnread(t);
+    const starred = !!S.mailbox(u.id).starred[t.id];
+    const lastOther = [...t.msgs].reverse().find((m) => m.from !== u.id);
+    const showTo = folderName === 'sent' || !lastOther;
+    const lead = showTo ? S.person(t.last.to[0]) : S.person(lastOther.from);
+    const who = showTo ? 'To ' + namesList(t.last.to, 2) : personName(lastOther.from);
+    const snippet = t.last.body.replace(/\s+/g, ' ').slice(0, 110);
+    return `<li class="thread-item">
+      <a href="#mail-${esc(t.id)}" class="thread-row ${unread ? 'unread' : ''} ${t.id === openId ? 'on' : ''}" ${t.id === openId ? 'aria-current="true"' : ''}>
+        ${avatar(lead)}
+        <span class="mt-main">
+          <span class="mt-top"><b class="mt-who">${esc(who)}</b>${t.msgs.length > 1 ? `<span class="mt-n">${t.msgs.length}</span>` : ''}<time>${esc(fmtMailTime(t.last.at))}</time></span>
+          <span class="mt-subj">${unread ? '<span class="unread-dot" aria-label="Unread"></span>' : ''}${esc(t.subject)}</span>
+          <span class="mt-snip">${esc(snippet)}</span>
+        </span>
+      </a>
+      <button type="button" class="star-btn ${starred ? 'on' : ''}" data-action="mail-star" data-id="${esc(t.id)}" aria-pressed="${starred}" aria-label="${starred ? 'Remove star' : 'Star'}: ${esc(t.subject)}">${icon('star')}</button>
+    </li>`;
+  }
+
+  function readerHtml(t) {
+    const u = me();
+    const box = S.mailbox(u.id);
+    const starred = !!box.starred[t.id];
+    const archived = !!box.archived[t.id];
+    const folderLabel = FOLDERS.find((f) => f[0] === V.mailFolder)?.[1] || 'Inbox';
+    // Earlier messages fold to one line; the latest is open.
+    const msgs = t.msgs.map((m, i) => {
+      const p = S.person(m.from);
+      const isLast = i === t.msgs.length - 1;
+      return `<li><details class="mail-msg" ${isLast ? 'open' : ''}>
+        <summary>
+          ${avatar(p)}
+          <div class="mm-who"><b>${esc(p?.name)}</b> <small>${esc(p?.title)}</small><span class="mm-to">to ${esc(namesList(m.to))}</span><span class="mm-snip">${esc(m.body.replace(/\s+/g, ' ').slice(0, 120))}</span></div>
+          <time datetime="${esc(m.at)}">${esc(fmtMailTime(m.at, true))}</time>
+        </summary>
+        <div class="mail-body">${esc(m.body)}</div>
+      </details></li>`;
+    }).join('');
+    const last = t.last;
+    const others = new Set([last.from, ...last.to].filter((id) => id !== u.id));
+    return `
+      <header class="reader-head">
+        <a href="#mail" class="back-link reader-back">← ${esc(folderLabel)}</a>
+        <h2>${esc(t.subject)}</h2>
+        <div class="reader-tools">
+          <button type="button" class="icon-btn star-btn ${starred ? 'on' : ''}" data-action="mail-star" data-id="${esc(t.id)}" aria-pressed="${starred}" aria-label="${starred ? 'Remove star' : 'Star'}">${icon('star')}</button>
+          <button type="button" class="btn ghost sm" data-action="mail-archive" data-id="${esc(t.id)}" data-on="${archived ? '0' : '1'}">${icon(archived ? 'inbox' : 'archive')}${archived ? 'Move to inbox' : 'Archive'}</button>
+        </div>
+      </header>
+      <ol class="mail-msgs">${msgs}</ol>
+      <footer class="reader-actions">
+        <button type="button" class="btn secondary" data-action="mail-reply" data-id="${esc(last.id)}">${icon('reply')}Reply</button>
+        ${others.size > 1 ? `<button type="button" class="btn secondary" data-action="mail-reply-all" data-id="${esc(last.id)}">${icon('replyAll')}Reply all</button>` : ''}
+        <button type="button" class="btn ghost" data-action="mail-forward" data-id="${esc(last.id)}">${icon('forward')}Forward</button>
+      </footer>`;
+  }
+
+  function mailPage(sub) {
+    if (!FOLDERS.some((f) => f[0] === V.mailFolder)) V.mailFolder = 'inbox';
+    const f = V.mailFolder;
+    const list = S.folder(f);
+    const open = sub ? S.thread(sub) : null;
+    const unread = S.unreadMail();
+    const label = FOLDERS.find((x) => x[0] === f)[1];
+    const emptyText = { inbox: 'New email from your colleagues will appear here.', starred: 'Star an email to keep it handy here.', sent: 'Email you send will appear here.', archive: 'Archived email is kept here.' }[f];
+    return `
+      ${pageHead('Mail', 'Internal email between Eden Valley staff. It stays inside this system.', `<button type="button" class="btn primary" data-action="compose">${icon('pen')}<span>Write email</span></button>`)}
+      <div class="mail ${open ? 'reading' : ''}">
+        <nav class="folders" aria-label="Mail folders">${FOLDERS.map(([id, name, ic]) => `
+          <button type="button" class="${id === f ? 'on' : ''}" data-action="mail-folder" data-folder="${id}" ${id === f ? 'aria-current="true"' : ''}>${icon(ic)}<span>${name}</span>${id === 'inbox' && unread ? `<span class="badge">${unread}</span>` : ''}</button>`).join('')}
+        </nav>
+        <section class="mail-list card flush" aria-label="${esc(label)}">
+          <header class="list-head"><h2>${esc(label)}</h2><span class="muted">${list.length} ${list.length === 1 ? 'conversation' : 'conversations'}</span></header>
+          ${list.length ? `<ul class="threads">${list.map((t) => threadRow(t, sub, f)).join('')}</ul>` : empty(`Nothing in ${label.toLowerCase()}`, emptyText)}
+        </section>
+        <section class="reader card flush" aria-label="Email">
+          ${open ? readerHtml(open) : `<div class="reader-empty">${icon('mail')}<b>Choose an email to read it</b><span>Or select Write email to start a new one.</span></div>`}
+        </section>
+      </div>`;
+  }
+
+  // Recipient groups expand to people when the email is sent.
+  function mailGroups() {
+    const people = S.state.people;
+    return [
+      { id: 'g:all', label: 'All staff', sub: `Everyone at Eden Valley · ${people.length} people`, ids: people.map((p) => p.id) },
+      { id: 'g:leadership', label: 'Leadership', sub: 'President and department heads', ids: people.filter((p) => p.role !== 'staff').map((p) => p.id) },
+      ...S.state.departments.map((d) => {
+        const ids = people.filter((p) => p.department === d.id).map((p) => p.id);
+        return { id: 'g:' + d.id, label: `${d.name} team`, sub: `${ids.length} people`, ids };
+      })
+    ];
+  }
+  function recipientOptions() {
+    const u = me();
+    return [
+      ...mailGroups().map((g) => ({ id: g.id, label: g.label, sub: g.sub, group: true, search: (g.label + ' ' + g.sub).toLowerCase() })),
+      ...S.state.people.filter((p) => p.id !== u.id).map((p) => ({ id: p.id, label: p.name, sub: p.title, person: p, search: (p.name + ' ' + p.title + ' ' + (S.account(p.id)?.email || '') + ' ' + deptName(p.department)).toLowerCase() }))
+    ];
+  }
+  function expandRecipients(values) {
+    const groups = mailGroups();
+    return [...new Set(values.flatMap((v) => (v.startsWith('g:') ? groups.find((g) => g.id === v)?.ids || [] : [v])))];
+  }
+
+  function openCompose({ to = [], subject = '', body = '', thread = '', title = 'New email' } = {}) {
+    const opts = recipientOptions();
+    const byId = (id) => opts.find((o) => o.id === id);
+    U.openDialog({
+      title,
+      wide: true,
+      body: `<form data-form="mail" class="stack-form compose" data-thread="${esc(thread)}">
+        <div class="field">
+          <span id="to-label">To</span>
+          <div class="rcpt" id="rcpt">
+            <input id="rcpt-input" type="text" autocomplete="off" placeholder="Type a name, department or team" aria-labelledby="to-label" role="combobox" aria-expanded="false" aria-controls="rcpt-sugg" aria-autocomplete="list">
+          </div>
+          <ul id="rcpt-sugg" class="rcpt-sugg" role="listbox" hidden></ul>
+        </div>
+        <label class="field"><span>Subject</span><input name="subject" maxlength="160" value="${esc(subject)}"></label>
+        <label class="field"><span>Message</span><textarea name="body" rows="9">${esc(body)}</textarea></label>
+        <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn primary">${icon('send')}Send</button></div>
+      </form>`,
+      onMount(dlg) {
+        const box = dlg.querySelector('#rcpt');
+        const input = dlg.querySelector('#rcpt-input');
+        const list = dlg.querySelector('#rcpt-sugg');
+        let chosen = to.filter((id) => byId(id));
+        let hits = [];
+        let active = 0;
+        const draw = () => {
+          box.querySelectorAll('.rchip').forEach((el) => el.remove());
+          chosen.forEach((id) => {
+            const o = byId(id);
+            input.insertAdjacentHTML('beforebegin', `<span class="rchip ${o.group ? 'group' : ''}">${o.group ? icon('team') : ''}${esc(o.label)}<button type="button" data-rm="${esc(id)}" aria-label="Remove ${esc(o.label)}">${icon('close')}</button><input type="hidden" name="to" value="${esc(id)}"></span>`);
+          });
+        };
+        const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); };
+        const show = () => {
+          const q = input.value.trim().toLowerCase();
+          hits = opts.filter((o) => !chosen.includes(o.id) && (q ? o.search.includes(q) : o.group)).slice(0, 8);
+          active = 0;
+          if (!hits.length) { list.innerHTML = q ? `<li class="sr-none">No one matches “${esc(input.value.trim())}”</li>` : ''; list.hidden = !q; return; }
+          list.innerHTML = hits.map((o, i) => `<li role="option" data-i="${i}" class="${i === active ? 'active' : ''}">${o.group ? `<span class="rs-ic">${icon('team')}</span>` : avatar(o.person, 'sm')}<span><b>${esc(o.label)}</b><small>${esc(o.sub)}</small></span></li>`).join('');
+          list.hidden = false;
+          input.setAttribute('aria-expanded', 'true');
+        };
+        const add = (o) => { if (!o) return; chosen.push(o.id); input.value = ''; draw(); close(); input.focus(); };
+        input.addEventListener('input', show);
+        input.addEventListener('focus', show);
+        input.addEventListener('blur', () => setTimeout(close, 150));
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !list.hidden) { e.preventDefault(); e.stopPropagation(); close(); return; }
+          const items = list.querySelectorAll('[role=option]');
+          if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); active = Math.min(items.length - 1, active + 1); }
+          else if (e.key === 'ArrowUp' && items.length) { e.preventDefault(); active = Math.max(0, active - 1); }
+          else if ((e.key === 'Enter' || e.key === 'Tab' || e.key === ',') && !list.hidden && hits[active] && input.value.trim()) { e.preventDefault(); add(hits[active]); return; }
+          else if (e.key === 'Enter') { e.preventDefault(); return; }
+          else if (e.key === 'Backspace' && !input.value && chosen.length) { chosen.pop(); draw(); return; }
+          else return;
+          items.forEach((el, i) => el.classList.toggle('active', i === active));
+        });
+        list.addEventListener('mousedown', (e) => e.preventDefault());
+        list.addEventListener('click', (e) => { const li = e.target.closest('[data-i]'); if (li) add(hits[Number(li.dataset.i)]); });
+        box.addEventListener('click', (e) => {
+          const rm = e.target.closest('[data-rm]');
+          if (rm) { chosen = chosen.filter((id) => id !== rm.dataset.rm); draw(); input.focus(); return; }
+          if (e.target === box) input.focus();
+        });
+        draw();
+        const focusEl = chosen.length ? (subject ? dlg.querySelector('textarea') : dlg.querySelector('[name=subject]')) : input;
+        focusEl.setAttribute('autofocus', '');
+      }
+    });
+  }
+
+  function replyTo(messageId, mode) {
+    const m = S.state.mail.find((x) => x.id === messageId);
+    if (!m) return;
+    const u = me();
+    const t = S.thread(m.thread);
+    const base = t.subject.replace(/^(re|fwd):\s*/i, '');
+    if (mode === 'forward') {
+      const quoted = `\n\n---------- Forwarded email ----------\nFrom: ${personName(m.from)}\nDate: ${fmtMailTime(m.at, true)}\nSubject: ${m.subject}\nTo: ${m.to.map(personName).join(', ')}\n\n${m.body}`;
+      openCompose({ subject: 'Fwd: ' + base, body: quoted, title: 'Forward email' });
+      return;
+    }
+    const to = mode === 'all' ? [m.from, ...m.to].filter((id) => id !== u.id) : (m.from === u.id ? m.to : [m.from]);
+    openCompose({ to: [...new Set(to)], subject: 'Re: ' + base, thread: m.thread, title: mode === 'all' ? 'Reply all' : 'Reply' });
+  }
+
+  // =========================================================
+  // ACCOUNTS (administrators) and MY ACCOUNT
+  // =========================================================
+  function accountStatus(a) {
+    if (!a.active) return `<span class="pill st-idle">${icon('power')}Turned off</span>`;
+    if (a.mustChange) return `<span class="pill st-submitted">${icon('key')}Temporary password</span>`;
+    return `<span class="pill st-done">${icon('check')}Active</span>`;
+  }
+
+  function accountsPage() {
+    if (!S.isAdmin()) {
+      return `${pageHead('Accounts')}<div class="card">${empty('Only administrators can manage accounts', 'Please ask the Administration office if you need help with your account.')}</div>`;
+    }
+    const u = me();
+    const order = ['president', 'head', 'staff'];
+    const deptOrder = S.state.departments.map((d) => d.id);
+    const people = [...S.state.people]
+      .filter((p) => !V.acctDept || p.department === V.acctDept || (V.acctDept === 'leadership' && p.role !== 'staff'))
+      .sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || deptOrder.indexOf(a.department) - deptOrder.indexOf(b.department) || a.name.localeCompare(b.name));
+    const all = Object.values(S.state.accounts);
+    const rows = people.map((p) => {
+      const a = S.account(p.id);
+      const self = p.id === u.id;
+      return `<tr>
+        <td class="ac-person">${avatar(p, 'sm')}<span><b>${esc(p.name)}${a.admin ? ' <span class="admin-tag">Admin</span>' : ''}</b><small>${esc(p.title)}</small></span></td>
+        <td class="ac-email">${esc(a.email)}</td>
+        <td class="ac-dept">${p.role === 'president' ? 'Leadership' : esc(deptName(p.department))}</td>
+        <td class="ac-status">${accountStatus(a)}</td>
+        <td class="ac-last">${a.lastSignIn ? esc(U.timeAgo(a.lastSignIn)) : '<span class="muted">Never</span>'}</td>
+        <td class="ac-actions">${self ? '<span class="muted">This is you</span>' : `
+          <button type="button" class="btn ghost sm" data-action="acct-reset" data-id="${esc(p.id)}">${icon('key')}Reset password</button>
+          <button type="button" class="btn ghost sm" data-action="acct-toggle" data-id="${esc(p.id)}">${icon('power')}${a.active ? 'Turn off' : 'Turn on'}</button>`}</td>
+      </tr>`;
+    }).join('');
+    const chips = [['', 'Everyone'], ['leadership', 'Leadership'], ...S.state.departments.map((d) => [d.id, d.name])];
+    return `
+      ${pageHead('Accounts', `Who can sign in. ${all.length} accounts · ${all.filter((a) => a.active).length} active · ${all.filter((a) => a.admin).length} administrators.`, `<button type="button" class="btn primary" data-action="add-person">${icon('userPlus')}<span>Add person</span></button>`)}
+      <div class="pill-tabs" role="group" aria-label="Filter by department">${chips.map(([id, name]) => `<button type="button" class="${(V.acctDept || '') === id ? 'on' : ''}" data-action="acct-dept" data-dept="${id}" aria-pressed="${(V.acctDept || '') === id}">${esc(name)}</button>`).join('')}</div>
+      <div class="card flush table-scroll">
+        <table class="acct-table">
+          <thead><tr><th>Person</th><th>Email</th><th>Department</th><th>Status</th><th>Last sign-in</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      <p class="acct-note">${icon('shield')}Passwords are never shown here. Resetting a password gives the person a temporary one, and they choose their own the first time they sign in.</p>`;
+  }
+
+  function showTempPassword(p, temp, created) {
+    U.openDialog({
+      title: created ? 'Account created' : 'Password reset',
+      body: `<div class="stack-form">
+        <p>${created ? `${esc(p.name)} can now sign in.` : `${esc(p.name)}’s old password no longer works.`} Give them these details in person or by phone.</p>
+        <dl class="temp-pass">
+          <div><dt>Email</dt><dd>${esc(S.account(p.id).email)}</dd></div>
+          <div><dt>Temporary password</dt><dd><code id="temp-pw">${esc(temp)}</code> <button type="button" class="btn ghost sm" data-action="copy-temp">Copy</button></dd></div>
+        </dl>
+        <p class="muted">They will be asked to choose their own password the first time they sign in. This temporary password is shown only once.</p>
+        <div class="form-actions"><button type="button" class="btn primary" data-close>Done</button></div>
+      </div>`
+    });
+  }
+
+  function openAddPerson() {
+    U.openDialog({
+      title: 'Add person',
+      body: `<form data-form="add-person" class="stack-form">
+        <label class="field"><span>Full name</span><input name="name" required maxlength="80" autofocus></label>
+        <label class="field"><span>Job title</span><input name="title" required maxlength="80"></label>
+        <label class="field"><span>Department</span><select name="department">${S.state.departments.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select></label>
+        <label class="field"><span>Email <small>Optional</small></span><input name="email" type="email" placeholder="Made from their name if left empty"></label>
+        <p class="hint">New people join as staff members. They get a temporary password to sign in for the first time.</p>
+        <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn primary">Create account</button></div>
+      </form>`
+    });
+  }
+
+  function confirmResetPassword(id) {
+    const p = S.person(id);
+    U.openDialog({
+      title: 'Reset password?',
+      body: `<p>${esc(p.name)}’s current password will stop working. You will get a temporary password to give them.</p>
+        <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn primary" data-action="acct-reset-confirm" data-id="${esc(id)}">Reset password</button></div>`
+    });
+  }
+
+  function openAccount() {
+    const u = me();
+    const a = S.account(u.id);
+    U.openDialog({
+      title: 'My account',
+      kind: 'panel',
+      body: `<div class="me-card">
+          ${avatar(u, 'lg')}
+          <div><b>${esc(u.name)}</b><small>${esc(u.title)}</small><span class="me-email">${icon('mail')}${esc(a.email)}</span>${a.admin ? `<span class="admin-tag">Administrator</span>` : ''}</div>
+        </div>
+        <form data-form="password" class="stack-form me-pass">
+          <h3>Change password</h3>
+          <label class="field"><span>Current password</span><input type="password" name="current" autocomplete="current-password" required></label>
+          <label class="field"><span>New password <small>At least 8 characters</small></span><input type="password" name="next" autocomplete="new-password" minlength="8" required></label>
+          <label class="field"><span>Repeat new password</span><input type="password" name="confirm" autocomplete="new-password" minlength="8" required></label>
+          <div class="form-actions"><button type="submit" class="btn primary">Change password</button></div>
+        </form>
+        <div class="me-links">
+          ${a.admin ? `<a href="#accounts" class="btn secondary" data-close>${icon('shield')}Manage accounts</a>` : ''}
+          <button type="button" class="btn ghost" data-action="sign-out">${icon('logout')}Sign out</button>
+        </div>`
+    });
+  }
+
+  // =========================================================
   // FORMS
   // =========================================================
   const forms = {
@@ -819,6 +1145,27 @@
       const text = new FormData(form).get('text') || '';
       if (!text.trim()) return;
       S.postMessage(V.channel, text);
+    },
+    mail(form) {
+      const f = new FormData(form);
+      const to = expandRecipients(f.getAll('to'));
+      const m = S.sendMail({ to, subject: f.get('subject'), body: f.get('body'), thread: form.dataset.thread });
+      U.closeDialog();
+      V.mailFolder = form.dataset.thread ? V.mailFolder : 'sent';
+      location.hash = '#mail-' + m.thread;
+      U.toast(`Email sent to ${namesList(m.to, 2)}.`);
+    },
+    async password(form) {
+      const f = new FormData(form);
+      await S.changePassword(f.get('current') || '', f.get('next') || '', f.get('confirm') || '');
+      U.closeDialog();
+      U.toast('Your password has been changed.');
+    },
+    async 'add-person'(form) {
+      const f = new FormData(form);
+      const { person, temp } = await S.addPerson({ name: f.get('name'), title: f.get('title'), department: f.get('department'), email: f.get('email') });
+      U.closeDialog(false);
+      showTempPassword(person, temp, true);
     }
   };
 
@@ -836,6 +1183,7 @@
     V, resetViewState,
     home, dashboard, tasks: tasksPage, reports: reportsPage, strategy: strategyPage, chat: chatPage, team: teamPage,
     openTask, openNewTask, openReport, openKpi, remind, forms,
-    myTaskAlerts, reportBadge, chatBadge, unreadIn
+    myTaskAlerts, reportBadge, chatBadge, unreadIn,
+    mail: mailPage, accounts: accountsPage, openCompose, replyTo, openAccount, openAddPerson, confirmResetPassword, showTempPassword
   };
 })();
