@@ -307,7 +307,21 @@
     form.querySelector('[name=next]').focus();
   }
 
+  // Full-screen framework for meetings and wall screens: hides the menus.
+  function setPresenting(on) {
+    document.body.classList.toggle('presenting', on);
+    try {
+      if (on && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+      if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    } catch (_) { /* full screen not allowed here: the menus are still hidden */ }
+    render();
+  }
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && document.body.classList.contains('presenting')) setPresenting(false);
+  });
+
   function signOut() {
+    document.body.classList.remove('presenting');
     U.closeDialog(false);
     if (U.ui.tour !== null) endTour();
     S.endSession();
@@ -537,6 +551,7 @@
         el.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
         break;
       }
+      case 'present': setPresenting(!document.body.classList.contains('presenting')); break;
       case 'compose': V.openCompose(); break;
       case 'mail-folder': VS.mailFolder = el.dataset.folder; go('#mail'); break;
       case 'mail-star': S.toggleStar(el.dataset.id); render(); break;
@@ -640,6 +655,7 @@
       e.target.form.requestSubmit();
       return;
     }
+    if (e.key === 'Escape' && document.body.classList.contains('presenting') && !U.dialogOpen()) { setPresenting(false); return; }
     // "/" jumps to search when not typing.
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
     if (e.key === '/' && !typing && !U.dialogOpen() && S.session()) {
@@ -649,6 +665,7 @@
   });
 
   window.addEventListener('hashchange', () => {
+    if (document.body.classList.contains('presenting') && (parseHash().route !== 'dashboard' || parseHash().sub)) setPresenting(false);
     if (U.dialogOpen() && U.ui.tour === null) U.closeDialog(false);
     render();
     $('#app').focus({ preventScroll: true });

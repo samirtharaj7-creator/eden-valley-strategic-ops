@@ -265,7 +265,8 @@
         ${S.state.departments.map((d) => `<a href="#dashboard-${d.id}" class="${deptId === d.id ? 'on' : ''}" ${deptId === d.id ? 'aria-current="page"' : ''}><span class="dot" style="--dot:${U.DEPT_COLOR[d.id]}"></span>${esc(d.name)}</a>`).join('')}
       </nav>` : '';
 
-    return deptId ? tabs + departmentDashboard(deptId) : tabs + institutionDashboard();
+    // The framework is its own navigation: its department cards open each dashboard.
+    return deptId ? tabs + departmentDashboard(deptId) : institutionDashboard();
   }
 
   function scoreTiles(m, hist) {
@@ -323,9 +324,10 @@
     const pct = Math.max(0, Math.min(100, value));
     return `<div class="fw-hub" data-fw-hub>
       <svg class="fw-ring" viewBox="0 0 300 300" aria-hidden="true">
-        <defs><linearGradient id="fwg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8CCB4F"/><stop offset="1" stop-color="#2E8B3A"/></linearGradient></defs>
-        <circle cx="150" cy="150" r="${r}" fill="#fff" stroke="#E4F1DA" stroke-width="16"/>
-        <circle cx="150" cy="150" r="${r}" fill="none" stroke="url(#fwg)" stroke-width="16" stroke-linecap="round" stroke-dasharray="${(c * pct) / 100} ${c}" transform="rotate(-90 150 150)"/>
+        <defs><linearGradient id="fwg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#A9DB6F"/><stop offset="1" stop-color="#3E9A35"/></linearGradient></defs>
+        <circle cx="150" cy="150" r="142" fill="none" stroke="#EEF7E8" stroke-width="6"/>
+        <circle cx="150" cy="150" r="${r}" fill="#fff" stroke="#D9EEC9" stroke-width="11"/>
+        <circle cx="150" cy="150" r="${r}" fill="none" stroke="url(#fwg)" stroke-width="13" stroke-linecap="round" stroke-dasharray="${(c * pct) / 100} ${c}" transform="rotate(-90 150 150)"/>
       </svg>
       <div class="fw-hub-text">
         <span class="fw-hub-title">Institutional<br>Excellence</span>
@@ -355,6 +357,7 @@
 
     return `
       <section class="fw" aria-label="Strategic Execution Framework">
+        <button type="button" class="fw-present" data-action="present" aria-pressed="${document.body.classList.contains('presenting')}">${icon(document.body.classList.contains('presenting') ? 'shrink' : 'expand')}<span>${document.body.classList.contains('presenting') ? 'Exit full screen' : 'Full screen'}</span></button>
         <header class="fw-head">
           <span class="fw-brand">Eden Valley</span>
           <span class="fw-divider" aria-hidden="true"></span>
