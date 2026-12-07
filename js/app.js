@@ -55,7 +55,7 @@
     return `
       <div class="brand">
         <a href="#home" aria-label="Eden Valley home"><img src="assets/logo-white.png" alt="Eden Valley"></a>
-        <span>Strategic plan 2023–2028</span>
+        <span>Strategic plan 2023 to 2028</span>
       </div>
       <button type="button" class="profile" data-action="account" aria-label="My account (signed in as ${esc(u.name)})">
         ${avatar(u)}<span class="profile-text"><b>${esc(u.name)}</b><small>${esc(u.role === 'president' ? 'President' : u.title)}</small></span>${icon('chevron', 'profile-swap')}

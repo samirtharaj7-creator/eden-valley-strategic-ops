@@ -46,7 +46,7 @@
   const reportIn = (author, type) => ['submitted', 'reviewed'].includes(findReport(author, type)?.status);
   // Measures whose target is still "establish baseline" show their value but no score.
   const kpiTarget = (k) => k.targetText || fmtValue(k.target, k.unit);
-  const pctOrDash = (n) => (n === null || n === undefined ? '—' : round(n) + '%');
+  const pctOrDash = (n) => (n === null || n === undefined ? 'N/A' : round(n) + '%');
   const findReport = (author, type, week = thisWeek()) =>
     S.state.reports.find((r) => r.author === author && r.type === type && r.week === week);
 
@@ -819,7 +819,7 @@
         <dl class="facts">
           <div><dt>Owner</dt><dd>${avatar(S.person(t.owner), 'sm')}${esc(personName(t.owner))}</dd></div>
           <div><dt>Assigned by</dt><dd>${esc(personName(t.assignedBy))}</dd></div>
-          <div><dt>Dates</dt><dd>${esc(fmtDate(t.startDate))} – ${esc(fmtDate(t.dueDate))}</dd></div>
+          <div><dt>Dates</dt><dd>${esc(fmtDate(t.startDate))} to ${esc(fmtDate(t.dueDate))}</dd></div>
           <div><dt>Status</dt><dd>${pill(st)}</dd></div>
         </dl>
         ${canEdit ? `<form data-form="task" data-id="${esc(t.id)}" class="stack-form">
@@ -1096,7 +1096,6 @@
     }).join('');
     return `
       <section class="sd-cover card">
-        <p class="sd-eyebrow">Institutional strategic direction &amp; execution</p>
         <h2>${esc((inst.note || '').split('.')[0])}.</h2>
         <p>${esc((inst.note || '').split('.').slice(1).join('.').trim())}</p>
         <div class="sd-pillars">${S.state.pillars.map((p) => `<span style="--pc:${p.color}"><i></i>${esc(p.name)}</span>`).join('')}</div>
@@ -1120,7 +1119,7 @@
     const objs = S.state.objectives.filter((o) => o.department === id);
     const tasksFor = (o) => S.state.tasks.filter((t) => t.objective === o.id && typeof t.month === 'number').sort((a, b) => a.month - b.month);
     const cell = (t) => {
-      if (!t) return '<td class="muted">—</td>';
+      if (!t) return '<td class="muted">None</td>';
       const open = S.canSeeTask(t);
       const who = S.person(t.owner);
       return `<td><div class="sd-cell">${open ? `<button type="button" class="link-btn" data-action="open-task" data-id="${esc(t.id)}">${esc(t.description)}</button>` : `<span>${esc(t.description)}</span>`}

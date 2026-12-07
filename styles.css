@@ -871,7 +871,7 @@ body.dlg-panel .tour-card { right: auto; left: 24px; }
 
 /* ---------------- Accounts ---------------- */
 .acct-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.acct-table th { white-space: nowrap; text-align: left; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 12px 12px; border-bottom: 1px solid var(--line); background: var(--teal-50); }
+.acct-table th { white-space: nowrap; text-align: left; font-size: 12px; font-weight: 700; color: var(--muted); padding: 12px 12px; border-bottom: 1px solid var(--line); background: var(--teal-50); }
 .acct-table td { padding: 12px 12px; border-bottom: 1px solid var(--line-2); vertical-align: middle; }
 .acct-table tr:last-child td { border-bottom: 0; }
 .ac-person { display: flex; align-items: center; gap: 10px; }
@@ -1230,12 +1230,11 @@ button.fw-dept { width: 100%; font: inherit; text-align: left; cursor: pointer; 
 .sd-cover { background: linear-gradient(135deg, var(--teal-950), var(--teal-800)); color: #fff; border: 0; margin-bottom: 16px; padding: 26px 28px; }
 .sd-cover h2 { font-size: 26px; letter-spacing: -.01em; margin: 6px 0 8px; }
 .sd-cover p { color: #D9EBD3; max-width: 70ch; }
-.sd-eyebrow { text-transform: uppercase; letter-spacing: .12em; font-size: 12px; font-weight: 800; color: #B9E08F !important; margin: 0; }
 .sd-pillars { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .sd-pillars span { display: inline-flex; align-items: center; gap: 8px; background: rgba(255,255,255,.1); border-radius: 99px; padding: 5px 12px; font-size: 13px; font-weight: 700; }
 .sd-pillars i { width: 10px; height: 10px; border-radius: 50%; background: var(--pc); box-shadow: 0 0 0 2px rgba(255,255,255,.6); }
 .sd-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.sd-table th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border-bottom: 2px solid var(--line); padding: 9px 10px; vertical-align: bottom; }
+.sd-table th { text-align: left; font-size: 13px; color: var(--muted); border-bottom: 2px solid var(--line); padding: 9px 10px; vertical-align: bottom; }
 .sd-table td, .sd-table tbody th { border-bottom: 1px solid var(--line-2); padding: 10px; vertical-align: top; text-align: left; }
 .sd-table td small, .sd-table th small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 500; text-transform: none; letter-spacing: 0; }
 .sd-table .n { text-align: right; white-space: nowrap; }
@@ -1249,9 +1248,9 @@ button.fw-dept { width: 100%; font: inherit; text-align: left; cursor: pointer; 
 .sd-head { display: flex; gap: 14px; align-items: flex-start; border-bottom: 1px solid var(--line-2); padding-bottom: 12px; margin-bottom: 14px; }
 .sd-num { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 10px; background: var(--teal-900); color: #fff; font-weight: 800; font-size: 15px; }
 .sd-head h2 { font-size: 19px; }
-.sd-owner { margin: 3px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
+.sd-owner { margin: 3px 0 0; font-size: 13px; color: var(--muted); font-weight: 700; }
 .sd-goal { background: var(--teal-50); border: 1px solid var(--teal-100); border-radius: var(--r-sm); padding: 14px 16px; margin-bottom: 16px; }
-.sd-goal h3, .sd-focus h3, .sd-callout h3, .sd-two h3, .sd-sub { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--teal-800); margin-bottom: 6px; }
+.sd-goal h3, .sd-focus h3, .sd-callout h3, .sd-two h3, .sd-sub { font-size: 15px; color: var(--teal-800); margin-bottom: 6px; }
 .sd-sub { margin-top: 4px; }
 .sd-goal p { margin: 0; line-height: 1.6; }
 .sd-focus { margin-top: 16px; }
@@ -1272,7 +1271,7 @@ button.fw-dept { width: 100%; font: inherit; text-align: left; cursor: pointer; 
 .sd-two p { margin: 0; font-size: 14px; color: var(--ink-2); }
 .sd-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
 .sd-stats > div { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px 14px; display: grid; }
-.sd-stats span { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.sd-stats span { font-size: 13px; font-weight: 700; color: var(--muted); }
 .sd-stats b { font-size: 22px; font-weight: 800; color: var(--teal-950); }
 .sd-stats small { color: var(--muted); }
 .sd-flow { list-style: none; margin: 0; padding: 0; counter-reset: f; }
@@ -1290,7 +1289,7 @@ button.fw-dept { width: 100%; font: inherit; text-align: left; cursor: pointer; 
   .sd-plan, .sd-plan tbody, .sd-plan tr, .sd-plan th, .sd-plan td { display: block; width: 100% !important; }
   .sd-plan tr { border-bottom: 2px solid var(--line); padding: 6px 0; }
   .sd-plan td { border: 0; padding: 6px 10px; }
-  .sd-plan td::before { display: block; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 2px; }
+  .sd-plan td::before { display: block; font-size: 11px; font-weight: 800; color: var(--muted); margin-bottom: 2px; }
   .sd-plan td:nth-of-type(1)::before { content: 'January 31'; }
   .sd-plan td:nth-of-type(2)::before { content: 'February 28'; }
   .sd-plan td:nth-of-type(3)::before { content: 'March 31'; }

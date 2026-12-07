@@ -7,11 +7,11 @@
   const U = window.EVUI;
   const { esc, round, fmtValue, fmtDate } = U;
 
-  const signed = (n) => (n === null ? '—' : `${n >= 0 ? '▲' : '▼'} ${Math.abs(round(n))}`);
+  const signed = (n) => (n === null ? 'N/A' : `${n >= 0 ? '▲' : '▼'} ${Math.abs(round(n))}`);
   const qName = (q) => `${q.label} ${q.year}`;
   const RESULTS = [
     ['education', 'Students enrolled', 'Students enrolled'],
-    ['lifestyle', 'Average guest improvement', 'Guest improvement (0–10)'],
+    ['lifestyle', 'Average guest improvement', 'Guest improvement (0 to 10)'],
     ['agriculture', 'Kitchen produce supplied by the farm', 'Kitchen produce supplied'],
     ['market', 'Core availability', 'Core products in stock']
   ];
@@ -25,12 +25,11 @@
     .page{max-width:920px;margin:24px auto;background:#fff;padding:40px 44px;border-radius:14px;box-shadow:0 10px 30px -18px rgba(12,53,32,.4)}
     .tools{max-width:920px;margin:20px auto 0;display:flex;justify-content:flex-end;gap:8px}
     .tools button{font:inherit;font-weight:700;padding:9px 16px;border-radius:99px;border:1px solid #1E7A3E;background:#1E7A3E;color:#fff;cursor:pointer}
-    .eyebrow{font-weight:800;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:#1E7A3E}
     header{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;border-bottom:3px solid #1E7A3E;padding-bottom:14px;margin-bottom:8px}
     h1{margin:4px 0 0;font-size:28px;letter-spacing:-.02em;color:#0C3520}
     .meta{text-align:right;color:#5B6B60;font-size:12.5px}
-    .sample{margin:10px 0 0;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8A5A00;background:#FFF6E5;border:1px solid #F1D9A6;border-radius:8px;padding:6px 10px}
-    h2{font-size:15px;margin:26px 0 10px;color:#0C3520;text-transform:uppercase;letter-spacing:.06em}
+    .sample{margin:10px 0 0;font-size:11.5px;font-weight:800;color:#8A5A00;background:#FFF6E5;border:1px solid #F1D9A6;border-radius:8px;padding:6px 10px}
+    h2{font-size:18px;margin:26px 0 10px;color:#0C3520}
     .summary{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:12px}
     .stat{border:1px solid #DDE8D8;border-radius:12px;padding:12px 14px}
     .stat span{display:block;color:#5B6B60;font-size:12px;font-weight:600}
@@ -40,10 +39,10 @@
     .up{color:#2E7D32;font-weight:700}.down{color:#B42318;font-weight:700}
     .found{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
     table{width:100%;border-collapse:collapse;font-size:13px}
-    th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#5B6B60;border-bottom:2px solid #DDE8D8;padding:7px 8px}
+    th{text-align:left;font-size:11px;color:#5B6B60;border-bottom:2px solid #DDE8D8;padding:7px 8px}
     td{border-bottom:1px solid #EDF2EA;padding:8px;vertical-align:top}
     td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-    tr.group td{background:#F5F8F3;font-weight:700;color:#1E7A3E;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+    tr.group td{background:#F5F8F3;font-weight:700;color:#1E7A3E;font-size:12px;}
     .bar{display:inline-block;width:60px;height:7px;border-radius:9px;background:#E3EEDD;vertical-align:middle;margin-left:8px;overflow:hidden}.bar i{display:block;height:100%;background:#3E9A35;border-radius:9px}
     .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;white-space:nowrap}
     .tag.ok{background:#E3F3DC;color:#226B2B}.tag.no{background:#FDECEA;color:#A3271B}.tag.wait{background:#FFF4DC;color:#8A5A00}.tag.idle{background:#EEF1EC;color:#4A5A50}
@@ -55,7 +54,7 @@
     .dept-head .score{font-weight:800;font-size:18px;color:#1E7A3E;white-space:nowrap}
     .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
     .kv div{background:#F5F8F3;border-radius:10px;padding:8px 12px}
-    .kv span{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#5B6B60}
+    .kv span{display:block;font-size:11px;font-weight:700;color:#5B6B60}
     .kv b{font-size:15px;color:#0C3520}
     .execnote{margin:10px 0 0;font-size:13px;color:#3B4F42;border-left:3px solid #E5A93B;padding:2px 0 2px 10px}
     .results{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
@@ -158,7 +157,7 @@
       ${opts.preview ? '' : '<div class="tools"><button type="button" onclick="window.print()">Print or save as PDF</button></div>'}
       <article class="page">
         <header>
-          <div><div class="eyebrow">Eden Valley · Institutional strategic direction</div><h1>${esc(title)}</h1><div style="color:#5B6B60">${esc(institution.cycle || '2027 planning cycle')} · ${esc(qName(q))}${live ? ', quarter in progress' : ''}</div></div>
+          <div><h1>${esc(title)}</h1><div style="color:#5B6B60">${esc(institution.cycle || '2027 planning cycle')} · ${esc(qName(q))}${live ? ', quarter in progress' : ''}</div></div>
           <div class="meta">Prepared ${esc(fmtDate(prepared))}, ${esc(String(window.EVData.now().getFullYear()))}<br>by ${esc(me?.name || '')}</div>
         </header>
         <p class="sample">Sample data for demonstration</p>
