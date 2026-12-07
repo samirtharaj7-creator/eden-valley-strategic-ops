@@ -74,10 +74,10 @@
         ${navMain().map(link).join('')}
         <button type="button" class="nav-more" data-action="side-more" aria-expanded="${showMore}">${icon('more')}<span>More</span>${showMore ? '' : badge(b.chat)}${icon('chevron', 'nav-more-arrow')}</button>
         ${showMore ? navMore().map(link).join('') : ''}
+        <button type="button" class="nav-more nav-tut" data-action="tutorials">${icon('play')}<span>Tutorials</span></button>
       </nav>
       <div class="side-foot">
         <button type="button" class="side-link" data-action="sign-out">${icon('logout')}Sign out</button>
-        <button type="button" class="side-link" data-action="tour-start">${icon('play')}Guided demo</button>
         <button type="button" class="side-link" data-action="reset">${icon('refresh')}Reset demo data</button>
         <p class="sample-note">${icon('eye')}Sample data for the 2027 planning cycle, shown as of a sample date: January 29, 2027. Saved in this browser only; all names are fictional.</p>
       </div>`;
@@ -133,7 +133,7 @@
         ${S.isAdmin() ? `<a href="#accounts" data-close>${icon('shield')}Accounts</a>` : ''}
         <button type="button" data-action="account">${icon('user')}My account</button>
         <button type="button" data-action="sign-out">${icon('logout')}Sign out</button>
-        <button type="button" data-action="tour-start">${icon('play')}Guided demo</button>
+        <button type="button" data-action="tutorials">${icon('play')}Tutorials</button>
         <button type="button" data-action="reset">${icon('refresh')}Reset demo data</button>
         <p class="sample-note">${icon('eye')}Sample data, saved in this browser only. All names are fictional.</p>
       </div>`
@@ -427,7 +427,7 @@
   }
 
   // ---------- Guided demo ----------
-  const TOUR = [
+  const OVERVIEW = [
     { who: 'daniel', hash: '#dashboard', target: '.score-row', title: 'The President’s view',
       text: 'Dr. Reyes sees the whole institution: how much planned work is done, whether results are moving, and which reports are in.' },
     { who: 'daniel', hash: '#dashboard-lifestyle', target: '.kpi-grid', title: 'One department up close',
@@ -452,8 +452,119 @@
       text: 'Dr. Reyes reviews the executives’ consolidated reports and the Treasurer / CFO’s report. Back on the dashboard, the progress already reflects this week’s work.' }
   ];
 
-  function startTour() {
-    if (!S.session()) S.startSession(TOUR[0].who, false);
+
+  // ---------- Tutorials: one short guided demo for each task and report ----------
+  const SAMPLE = { president: 'daniel', executive: 'jonathan', head: 'grace', staff: 'jonah' };
+  const LIST = '.card.flush, .board';
+  const objFor = (dept) => S.state.objectives.find((o) => o.department === dept)?.id;
+  const myOpenTask = () => S.visibleTasks().find((t) => t.owner === me().id && t.status !== 'completed') || S.visibleTasks().find((t) => S.canEditTask(t) && t.status !== 'completed') || S.visibleTasks()[0];
+  const openMyTask = () => { const t = myOpenTask(); if (t) V.openTask(t.id); };
+  const openGivenTask = () => { const t = S.visibleTasks().find((x) => x.assignedBy === me().id) || S.visibleTasks()[0]; if (t) V.openTask(t.id); };
+  const openFirstReport = () => {
+    const r = S.state.reports.find((x) => S.canReviewReport(x)) || S.state.reports.find((x) => S.canSeeReport(x) && x.author !== me().id && x.status !== 'draft');
+    if (r) V.openReport(r.id);
+  };
+  const newTaskSteps = (who, prefill, whoText) => [
+    { who, hash: '#tasks', target: '.top-new', title: 'Start a new task', text: 'Select New task at the top of any page. On the next step we open the form for you.' },
+    { who, hash: '#tasks', target: '.dialog', title: 'Fill in the form', text: `Give the task a short title and say what is needed. Choose the objective it supports and the due date. ${whoText} Then select Create task.`, open: () => V.openNewTask(prefill()) },
+    { who, hash: '#tasks', target: LIST, title: 'Find it again', text: 'Your tasks are listed here. Select a task at any time to open it.' }
+  ];
+  const TUTORIALS = [
+    { id: 'overview', group: 'Start here', title: 'The whole process in 10 steps', roles: ['president', 'executive', 'head', 'staff'], steps: OVERVIEW },
+
+    { id: 'task-new-president', group: 'Tasks', title: 'Give a task to a department head', roles: ['president'],
+      steps: newTaskSteps('daniel', () => ({ objective: objFor('lifestyle'), owner: 'grace', title: 'Bring the guest goal for the year', description: 'Bring the number of guests we aim for each session and for the year to our next meeting.' }), 'Under Assign to, choose the department head who will do it.') },
+    { id: 'task-new-executive', group: 'Tasks', title: 'Give a task to a department head', roles: ['executive'],
+      steps: newTaskSteps('jonathan', () => ({ objective: objFor('education'), owner: 'david', title: 'Send the draft syllabus', description: 'Send me the draft syllabus for the first subject before our Monday meeting.' }), 'Under Assign to, choose the head of one of your departments.') },
+    { id: 'task-new-head', group: 'Tasks', title: 'Give a task to someone on my team', roles: ['head'],
+      steps: newTaskSteps('grace', () => ({ objective: objFor('lifestyle'), owner: 'jonah', title: 'Print the sign-up cards', description: 'Print 50 Bible study sign-up cards for the next session.' }), 'Under Assign to, choose someone on your team, or yourself.') },
+    { id: 'task-new-staff', group: 'Tasks', title: 'Add a task for myself', roles: ['staff'],
+      steps: newTaskSteps('jonah', () => ({ objective: objFor('lifestyle'), title: 'Call guests who signed up for Bible studies', description: 'Call each guest from the last session who filled in a sign-up card.' }), 'A task you add is assigned to you.') },
+    { id: 'task-update', group: 'Tasks', title: 'Update my progress on a task', roles: ['head', 'staff'], steps: [
+      { hash: '#tasks', target: LIST, title: 'Open the task', text: 'Go to Tasks and select the task you worked on. On the next step we open one for you.' },
+      { hash: '#tasks', target: '.dialog', title: 'Show how far you are', text: 'Move the Progress slider. Write a short note about what changed. Then select Save update.', open: openMyTask }
+    ] },
+    { id: 'task-complete', group: 'Tasks', title: 'Mark a task complete', roles: ['head', 'staff'], steps: [
+      { hash: '#tasks', target: LIST, title: 'Open the finished task', text: 'Go to Tasks and select the task you finished. On the next step we open one for you.' },
+      { hash: '#tasks', target: '.dialog', title: 'Mark it complete', text: 'Select Mark complete. The task moves to Completed and your department’s progress goes up right away.', open: openMyTask },
+      { hash: '#tasks', chip: 'done', target: '.chips', title: 'See completed tasks', text: 'Select Completed to see everything that is finished.' }
+    ] },
+    { id: 'task-check', group: 'Tasks', title: 'Check on a task I gave', roles: ['president', 'executive'], steps: [
+      { hash: '#tasks', chip: 'mine', target: '.chips', title: 'See the tasks you gave', text: 'Go to Tasks and select Assigned by me. The label on each task shows whether it is on track, overdue or completed.' },
+      { hash: '#tasks', chip: 'mine', target: '.dialog', title: 'Read the updates', text: 'Select a task to open it. The progress and the owner’s notes are under Updates.', open: openGivenTask }
+    ] },
+    { id: 'task-overdue', group: 'Tasks', title: 'See overdue tasks', roles: ['president', 'executive', 'head', 'staff'], steps: [
+      { hash: '#tasks', chip: 'overdue', target: '.chips', title: 'Overdue', text: 'Go to Tasks and select Overdue to see tasks past their due date.' },
+      { hash: '#tasks', chip: 'week', target: '.chips', title: 'Due this week', text: 'Select Due this week to see what must be finished in the next seven days.' }
+    ] },
+
+    { id: 'report-weekly', group: 'Reports', title: 'Write my weekly report', roles: ['staff'], steps: [
+      { hash: '#reports', tab: 'mine', target: '.grid-report form', title: 'Open your report', text: 'Select My weekly report in the menu. This one form is all you fill in each week.' },
+      { hash: '#reports', tab: 'mine', target: '.grid-report form', title: 'Fill in two boxes', text: 'Write what you got done under Accomplishments, and what comes next under Next week’s plan. Challenges and Help needed are optional.' },
+      { hash: '#reports', tab: 'mine', target: '.grid-report .form-actions', title: 'Send it', text: 'Select Submit report to send it to your department head. Select Save draft if you want to finish later.' },
+      { hash: '#reports', tab: 'mine', target: '.grid-report aside', title: 'Read the reply', text: 'When your department head has read your report, their comment shows here under Feedback.' }
+    ] },
+    { id: 'report-review-staff', group: 'Reports', title: 'Review my team’s reports', roles: ['head'], steps: [
+      { hash: '#reports', tab: 'review', target: '.grid-report', title: 'See what is waiting', text: 'Go to Weekly reports. Reports from your team wait under To review. Team this week shows who has not sent one yet.' },
+      { hash: '#reports', tab: 'review', target: '.dialog', title: 'Read and reply', text: 'Select a report to open it. Read it, write a short comment, then select Mark reviewed.', open: openFirstReport }
+    ] },
+    { id: 'report-department', group: 'Reports', title: 'Send my department report', roles: ['head'], steps: [
+      { hash: '#reports', tab: 'mine', target: '.grid-report form', title: 'Open your department report', text: 'Go to Weekly reports and select My department report. This week’s figures are already filled in from your tasks and measures.' },
+      { hash: '#reports', tab: 'mine', target: '.grid-report .form-actions', title: 'Send it', text: 'Change anything you need to, then select Submit report. It goes to the executive over your department.' }
+    ] },
+    { id: 'report-numbers', group: 'Reports', title: 'Enter this month’s numbers', roles: ['head'], steps: [
+      { hash: '#dashboard', target: '[data-action="monthly"]', title: 'Open the numbers form', text: 'Go to Dashboard and select the button to enter this month’s numbers. On the next step we open it for you.' },
+      { hash: '#dashboard', target: '.dialog', title: 'Type each number', text: 'Type each measure as it stood at the end of the month, then select Save numbers. The dashboards update right away.', open: () => V.openMonthly() }
+    ] },
+    { id: 'report-review-dept', group: 'Reports', title: 'Review department reports', roles: ['executive'], steps: [
+      { hash: '#reports', tab: 'review', target: '.grid-report', title: 'See what is waiting', text: 'Go to Weekly reports. Reports from your department heads wait under To review.' },
+      { hash: '#reports', tab: 'review', target: '.dialog', title: 'Read and reply', text: 'Select a report to open it. Read it, write a short comment, then select Mark reviewed.', open: openFirstReport },
+      { hash: '#reports', tab: 'departments', target: '.people-status', title: 'See who has reported', text: 'My departments shows which department reports are in. Select Remind beside one that is missing.' }
+    ] },
+    { id: 'report-consolidated', group: 'Reports', title: 'Send my consolidated report', roles: ['executive'], steps: [
+      { hash: '#reports', tab: 'mine', target: '.grid-report form', title: 'Open your consolidated report', text: 'Go to Weekly reports and select My consolidated report. Each department’s January deliverables are already filled in.' },
+      { hash: '#reports', tab: 'mine', target: '.grid-report .form-actions', title: 'Send it', text: 'Add your own notes, then select Submit report. It goes to the President.' }
+    ] },
+    { id: 'report-review-president', group: 'Reports', title: 'Review the executives’ reports', roles: ['president'], steps: [
+      { hash: '#reports', tab: 'review', target: '.grid-report', title: 'See what is waiting', text: 'Go to Weekly reports. The executives’ consolidated reports and the Treasurer’s report wait under To review.' },
+      { hash: '#reports', tab: 'review', target: '.dialog', title: 'Read and reply', text: 'Select a report to open it. Read it, write a short comment, then select Mark reviewed.', open: openFirstReport },
+      { hash: '#reports', tab: 'departments', target: '.people-status', title: 'See who has reported', text: 'All departments shows which reports are in. Select Remind beside one that is missing.' }
+    ] },
+    { id: 'report-president', group: 'Reports', title: 'Download the President’s report', roles: ['president'], steps: [
+      { hash: '#dashboard', target: '[data-action="board-report"]', title: 'Open the report', text: 'Go to Dashboard and select President’s report. On the next step we open it for you.' },
+      { hash: '#dashboard', target: '.dialog', title: 'Download or print', text: 'Choose the quarter, then select Download to save the report, or Print or save as PDF.', open: () => V.openBoardReport() }
+    ] },
+    { id: 'report-remind', group: 'Reports', title: 'Send a reminder', roles: ['president', 'executive'], steps: [
+      { hash: '#home', target: '#home-followup', title: 'See who is behind', text: 'On Home, Follow-up lists the reports and numbers that are still missing.' },
+      { hash: '#home', target: '#home-followup', title: 'Remind them', text: 'Select Remind beside a name. The reminder shows on that person’s Home page.' }
+    ] },
+    { id: 'report-history', group: 'Reports', title: 'Read past reports', roles: ['president', 'executive', 'head', 'staff'], steps: [
+      { hash: '#reports', tab: 'history', target: '.tabs', title: 'Open History', text: 'Go to Weekly reports and select History. Select any report to read it again.' }
+    ] }
+  ];
+  const tutorial = () => TUTORIALS.find((t) => t.id === U.ui.tourId) || TUTORIALS[0];
+  const tourSteps = () => tutorial().steps;
+  const stepWho = (step) => step.who || SAMPLE[U.ui.tourRole] || 'daniel';
+  const myTutorials = () => TUTORIALS.filter((t) => t.roles.includes(me().role));
+
+  function openTutorials() {
+    const groups = ['Start here', 'Tasks', 'Reports'];
+    U.openDialog({
+      kind: 'panel',
+      title: 'Tutorials',
+      body: `<p class="muted">Short step-by-step guides. Choose one and follow the gold box. Each uses a sample account, and you return to your own page at the end.</p>
+        ${groups.map((g) => {
+          const list = myTutorials().filter((t) => t.group === g);
+          return list.length ? `<h3 class="sub-h">${g}</h3><div class="sheet-list tut-list">${list.map((t) => `<button type="button" data-action="tut-start" data-id="${t.id}">${icon('play')}<span>${esc(t.title)}</span><small>${t.steps.length} step${t.steps.length === 1 ? '' : 's'}</small></button>`).join('')}</div>` : '';
+        }).join('')}`
+    });
+  }
+
+  function startTour(id = 'overview') {
+    if (!S.session()) S.startSession('daniel', false);
+    U.ui.tourReturn = S.user().id;
+    U.ui.tourRole = S.user().role;
+    U.ui.tourId = TUTORIALS.some((t) => t.id === id) ? id : 'overview';
     U.ui.tour = 0;
     U.ui.onboarded = true;
     U.saveUi();
@@ -461,37 +572,49 @@
   }
 
   function runTourStep() {
-    const step = TOUR[U.ui.tour];
+    const step = tourSteps()[U.ui.tour];
     if (!step) { endTour(); return; }
     U.closeDialog(false);
-    if (S.user().id !== step.who) { S.setUser(step.who); V.resetViewState(); }
+    const who = stepWho(step);
+    if (S.user().id !== who) { S.setUser(who); V.resetViewState(); }
     if (step.tab) V.V.reportTab = step.tab;
-    go(step.hash);
+    if (step.chip) V.V.taskChip = step.chip;
+    go(step.hash === '#dashboard' ? homeDash() : step.hash);
     if (step.open) setTimeout(() => { step.open(); renderTour(); }, 30);
   }
 
-  function endTour(toDashboard = false) {
+  function endTour(finished = false) {
+    const back = U.ui.tourReturn;
     U.ui.tour = null;
+    U.ui.tourReturn = null;
     U.saveUi();
     $('#tour').innerHTML = '';
     document.querySelectorAll('.tour-target').forEach((el) => el.classList.remove('tour-target'));
-    if (toDashboard) { S.setUser('daniel'); V.resetViewState(); go('#dashboard'); U.toast('Demo finished. Explore on your own any time.'); }
+    U.closeDialog(false);
+    if (S.session()) {
+      if (back && S.person(back) && S.user().id !== back) S.setUser(back);
+      V.resetViewState();
+      go('#home');
+      if (finished) U.toast('Tutorial finished. Open Tutorials any time to see another.');
+    }
   }
 
   function renderTour() {
     const box = $('#tour');
     document.querySelectorAll('.tour-target').forEach((el) => el.classList.remove('tour-target'));
-    if (U.ui.tour === null || U.ui.tour === undefined || !TOUR[U.ui.tour]) { box.innerHTML = ''; return; }
+    if (U.ui.tour === null || U.ui.tour === undefined || !tourSteps()[U.ui.tour]) { box.innerHTML = ''; return; }
     const i = U.ui.tour;
-    const step = TOUR[i];
+    const steps = tourSteps();
+    const step = steps[i];
+    const who = S.person(stepWho(step));
     const target = document.querySelector(step.target);
-    if (target) target.classList.add('tour-target');
-    const last = i === TOUR.length - 1;
+    if (target) { target.classList.add('tour-target'); if (!step.open && target.scrollIntoView) target.scrollIntoView({ block: 'nearest' }); }
+    const last = i === steps.length - 1;
     box.innerHTML = `
-      <section class="tour-card" aria-label="Guided demo" aria-live="polite">
-        <div class="tour-top"><span>Step ${i + 1} of ${TOUR.length}</span><button type="button" class="icon-btn sm" data-action="tour-exit" aria-label="Exit guided demo">${icon('close')}</button></div>
-        <div class="tour-bar"><span style="width:${((i + 1) / TOUR.length) * 100}%"></span></div>
-        <div class="tour-who">${avatar(S.person(step.who), 'sm')}<span>Viewing as <b>${esc(S.person(step.who).name)}</b></span></div>
+      <section class="tour-card" aria-label="Tutorial" aria-live="polite">
+        <div class="tour-top"><span>${esc(tutorial().title)} · step ${i + 1} of ${steps.length}</span><button type="button" class="icon-btn sm" data-action="tour-exit" aria-label="Close tutorial">${icon('close')}</button></div>
+        <div class="tour-bar"><span style="width:${((i + 1) / steps.length) * 100}%"></span></div>
+        <div class="tour-who">${avatar(who, 'sm')}<span>Sample account: <b>${esc(who.name)}</b></span></div>
         <h2>${esc(step.title)}</h2>
         <p>${esc(step.text)}</p>
         <div class="tour-actions">
@@ -647,6 +770,8 @@
       case 'strategy-dept': VS.strategyDept = el.dataset.dept; go(el.dataset.dept ? '#strategy-' + el.dataset.dept : '#strategy-all'); break;
       case 'open-objective': VS.strategyDept = el.dataset.dept; go('#strategy-' + el.dataset.dept); break;
       case 'tour-start': U.closeDialog(false); startTour(); break;
+      case 'tutorials': U.closeDialog(false); openTutorials(); break;
+      case 'tut-start': U.closeDialog(false); startTour(el.dataset.id); break;
       case 'tour-next': U.ui.tour += 1; U.saveUi(); runTourStep(); break;
       case 'tour-back': U.ui.tour = Math.max(0, U.ui.tour - 1); U.saveUi(); runTourStep(); break;
       case 'tour-exit': endTour(); break;
@@ -727,5 +852,5 @@
   if (U.ui.tour === undefined) U.ui.tour = null;
   window.EVApp = { render };
   render();
-  if (U.ui.tour !== null && TOUR[U.ui.tour]?.open) runTourStep();
+  if (U.ui.tour !== null && tourSteps()[U.ui.tour]?.open) runTourStep();
 })();

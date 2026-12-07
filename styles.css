@@ -1306,3 +1306,8 @@ button.fw-dept { width: 100%; font: inherit; text-align: left; cursor: pointer; 
 .sd-list, .sd-bring { margin: 0 0 4px; padding-left: 22px; display: grid; gap: 6px; }
 .sd-list li { font-weight: 600; }
 .sd-focus ol.sd-bring { font-weight: 400; }
+
+/* Tutorials */
+.nav-tut { margin-top: 8px; border: 1px solid rgba(255, 255, 255, .22); }
+.tut-list button span { flex: 1; text-align: left; }
+.tut-list button small { color: var(--muted); font-weight: 500; white-space: nowrap; }
