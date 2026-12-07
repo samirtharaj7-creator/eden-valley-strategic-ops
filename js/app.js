@@ -25,12 +25,16 @@
     tasks: { label: 'Tasks', icon: 'tasks', view: () => V.tasks() },
     reports: { label: 'Weekly reports', short: 'Reports', icon: 'reports', view: () => V.reports() },
     strategy: { label: 'Strategic direction', short: 'Direction', icon: 'strategy', view: (sub) => V.strategy(sub) },
-    mail: { label: 'Mail', icon: 'mail', view: (sub) => V.mail(sub) },
     chat: { label: 'Team chat', icon: 'chat', view: () => V.chat() },
     team: { label: 'Team', icon: 'team', view: () => V.team() },
     accounts: { label: 'Accounts', icon: 'shield', view: () => V.accounts() }
   };
-  const nav = () => ['home', 'dashboard', 'tasks', 'reports', 'mail', 'strategy', 'chat', 'team', ...(S.isAdmin() ? ['accounts'] : [])];
+  // A short main menu for each role; everything else sits under "More".
+  const navMain = () => (me().role === 'staff' ? ['home', 'tasks', 'reports'] : ['home', 'dashboard', 'tasks', 'reports']);
+  const navMore = () => [...(me().role === 'staff' ? ['dashboard'] : []), 'strategy', 'chat', 'team', ...(S.isAdmin() ? ['accounts'] : [])];
+  const nav = () => [...navMain(), ...navMore()];
+  const navLabel = (key) => (me().role === 'staff' && key === 'tasks' ? 'My tasks' : me().role === 'staff' && key === 'reports' ? 'My weekly report' : ROUTES[key].label);
+  let moreOpen = false;
 
   function parseHash() {
     const raw = location.hash.replace(/^#\/?/, '');
@@ -45,13 +49,19 @@
 
   // ---------- Badges ----------
   function badges() {
-    return { tasks: V.myTaskAlerts().length, reports: V.reportBadge(), chat: V.chatBadge(), mail: S.unreadMail() };
+    return { tasks: V.myTaskAlerts().length, reports: V.reportBadge(), chat: V.chatBadge() };
   }
   const badge = (n) => (n ? `<span class="badge" aria-label="${n} waiting">${n}</span>` : '');
 
   // ---------- Sidebar ----------
   function sidebar(route, b) {
     const u = me();
+    const showMore = moreOpen || navMore().includes(route);
+    const link = (key) => {
+      const r = ROUTES[key];
+      const on = route === key;
+      return `<a href="${key === 'dashboard' ? homeDash() : '#' + key}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(r.icon)}<span>${navLabel(key)}</span>${badge(b[key])}</a>`;
+    };
     return `
       <div class="brand">
         <a href="#home" aria-label="Eden Valley home"><img src="assets/logo-white.png" alt="Eden Valley"></a>
@@ -61,11 +71,9 @@
         ${avatar(u)}<span class="profile-text"><b>${esc(u.name)}</b><small>${esc(u.role === 'president' ? 'President' : u.title)}</small></span>${icon('chevron', 'profile-swap')}
       </button>
       <nav class="nav" aria-label="Main">
-        ${nav().map((key) => {
-          const r = ROUTES[key];
-          const on = route === key;
-          return `<a href="${key === 'dashboard' ? homeDash() : '#' + key}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(r.icon)}<span>${r.label}</span>${badge(b[key])}</a>`;
-        }).join('')}
+        ${navMain().map(link).join('')}
+        <button type="button" class="nav-more" data-action="side-more" aria-expanded="${showMore}">${icon('more')}<span>More</span>${showMore ? '' : badge(b.chat)}${icon('chevron', 'nav-more-arrow')}</button>
+        ${showMore ? navMore().map(link).join('') : ''}
       </nav>
       <div class="side-foot">
         <button type="button" class="side-link" data-action="sign-out">${icon('logout')}Sign out</button>
@@ -106,10 +114,10 @@
 
   // ---------- Phone tab bar ----------
   function tabbar(route, b) {
-    const items = [['home', 'Home'], ['dashboard', 'Dashboard'], ['tasks', 'Tasks'], ['reports', 'Reports']];
-    const moreOn = ['mail', 'strategy', 'chat', 'team', 'accounts'].includes(route);
+    const items = me().role === 'staff' ? [['home', 'Home'], ['tasks', 'My tasks'], ['reports', 'My report']] : [['home', 'Home'], ['dashboard', 'Dashboard'], ['tasks', 'Tasks'], ['reports', 'Reports']];
+    const moreOn = navMore().includes(route);
     return items.map(([key, label]) => `<a href="${key === 'dashboard' ? homeDash() : '#' + key}" class="${route === key ? 'on' : ''}" ${route === key ? 'aria-current="page"' : ''}>${icon(ROUTES[key].icon)}<span>${label}</span>${badge(b[key])}</a>`).join('')
-      + `<button type="button" class="${moreOn ? 'on' : ''}" data-action="more">${icon('more')}<span>More</span>${badge(b.chat + b.mail)}</button>`;
+      + `<button type="button" class="${moreOn ? 'on' : ''}" data-action="more">${icon('more')}<span>More</span>${badge(b.chat)}</button>`;
   }
 
   function openMore() {
@@ -118,7 +126,7 @@
       kind: 'sheet',
       title: 'More',
       body: `<div class="sheet-list">
-        <a href="#mail" data-close>${icon('mail')}Mail${badge(b.mail)}</a>
+        ${me().role === 'staff' ? `<a href="${homeDash()}" data-close>${icon('dashboard')}Dashboard</a>` : ''}
         <a href="#chat" data-close>${icon('chat')}Team chat${badge(b.chat)}</a>
         <a href="#strategy" data-close>${icon('strategy')}Strategic direction</a>
         <a href="#team" data-close>${icon('team')}Team</a>
@@ -367,13 +375,12 @@
   function searchIndex() {
     const u = me();
     const items = [];
-    nav().forEach((k) => items.push({ kind: 'Page', label: ROUTES[k].label, attrs: `data-go="${k === 'dashboard' ? homeDash() : '#' + k}"` }));
+    nav().forEach((k) => items.push({ kind: 'Page', label: navLabel(k), attrs: `data-go="${k === 'dashboard' ? homeDash() : '#' + k}"` }));
     if (isLeader()) S.state.departments.filter((d) => S.canSeeDepartment(d.id)).forEach((d) => items.push({ kind: 'Dashboard', label: d.name, attrs: `data-go="#dashboard-${d.id}"` }));
     S.visibleTasks().forEach((t) => items.push({ kind: 'Task', label: t.title, extra: deptName(S.objective(t.objective).department), attrs: `data-action="open-task" data-id="${esc(t.id)}"` }));
     S.state.objectives.forEach((o) => items.push({ kind: 'Objective', label: o.title, extra: deptName(o.department), attrs: `data-action="open-objective" data-dept="${esc(o.department)}"` }));
     S.state.kpis.filter((k) => S.canSeeDepartment(k.department)).forEach((k) => items.push({ kind: 'Measure', label: k.name, extra: deptName(k.department), attrs: `data-go="#dashboard-${k.department}"` }));
     S.state.people.forEach((p) => items.push({ kind: 'Person', label: p.name, extra: p.title, attrs: `data-go="#team"` }));
-    S.threads().forEach((t) => items.push({ kind: 'Email', label: t.subject, extra: S.person(t.last.from)?.name, attrs: `data-go="#mail-${esc(t.id)}"` }));
     return items;
   }
 
@@ -621,6 +628,15 @@
         break;
       }
       case 'more': openMore(); break;
+      case 'side-more': moreOpen = !moreOpen; render(); break;
+      case 'open-note': {
+        const t = S.thread(el.dataset.id);
+        if (!t) break;
+        S.markThreadRead(t.id);
+        U.openDialog({ title: t.subject, body: `<p class="muted">From ${esc(S.person(t.last.from)?.name || '')}</p><p style="white-space:pre-line">${esc(t.last.body)}</p><div class="form-actions"><button type="button" class="btn primary" data-close>OK</button></div>` });
+        render();
+        break;
+      }
       case 'mobile-search': openMobileSearch(); break;
       case 'task-chip': VS.taskChip = el.dataset.chip; U.closeDialog(false); go('#tasks'); break;
       case 'task-mode': VS.taskMode = el.dataset.mode; render(); break;

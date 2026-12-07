@@ -69,6 +69,15 @@ p { margin: 0 0 .75em; }
   color: #D3E8CC; text-decoration: none; font-weight: 600; font-size: 14.5px; transition: background .15s, color .15s;
 }
 .nav a:hover { background: rgba(255, 255, 255, .07); color: #fff; }
+.nav-more {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; width: 100%;
+  background: none; border: 0; cursor: pointer; text-align: left; font-family: inherit;
+  color: #D3E8CC; font-weight: 600; font-size: 14.5px; transition: background .15s, color .15s;
+}
+.nav-more:hover { background: rgba(255, 255, 255, .07); color: #fff; }
+.nav-more span:not(.badge) { flex: 1; }
+.nav-more .nav-more-arrow { width: 16px; height: 16px; opacity: .7; transform: rotate(90deg); transition: transform .15s; }
+.nav-more[aria-expanded="true"] .nav-more-arrow { transform: rotate(-90deg); }
 .nav a.on { background: #fff; color: var(--teal-900); }
 .nav a.on .icon { color: var(--teal-700); }
 .nav a span:not(.badge) { flex: 1; }

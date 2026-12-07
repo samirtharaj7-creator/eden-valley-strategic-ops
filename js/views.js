@@ -168,8 +168,9 @@
       const reviewed = S.state.reports.find((r) => r.author === u.id && r.status === 'reviewed' && r.reviewComment);
       if (reviewed) add('green', 'chat', `${personName(reviewed.reviewer)} reviewed your report`, `“${reviewed.reviewComment}”`, `data-action="open-report" data-id="${esc(reviewed.id)}"`);
     }
-    const unreadThreads = S.folder('inbox').filter(S.threadUnread);
-    if (unreadThreads.length) add('blue', 'mail', `${unreadThreads.length} unread email${unreadThreads.length > 1 ? 's' : ''}`, unreadThreads.slice(0, 2).map((t) => t.subject).join(' · '), unreadThreads.length === 1 ? `data-go="#mail-${esc(unreadThreads[0].id)}"` : `data-go="#mail"`);
+    // Reminders from a leader show here until they are opened.
+    S.folder('inbox').filter(S.threadUnread).filter((t) => /^(Reminder|Checking in)/.test(t.subject)).forEach((t) =>
+      add('blue', 'bell', t.subject, `From ${personName(t.last.from)}. Select to read it.`, `data-action="open-note" data-id="${esc(t.id)}"`));
     return items;
   }
 
@@ -283,19 +284,19 @@
       </div>`;
   }
 
-  // Who still owes what, with one-click reminders (internal email).
+  // Who still owes what, with one-click reminders (shown on the person’s Home page).
   function followUp() {
     const ids = myDepts();
     const noReport = S.state.departments.filter((d) => ids.includes(d.id) && !reportIn(d.head, 'department'));
     const noNumbers = S.numbersMissing().filter((d) => ids.includes(d.id));
     const slip = S.slipping().filter((x) => ids.includes(x.department.id));
     const row = (d, detail, kind) => `<li><span class="fu-name">${avatar(headOf(d.id), 'sm')}<span><b>${esc(d.name)}</b><small>${esc(detail)}</small></span></span>
-      <button type="button" class="btn ghost sm" data-action="remind" data-kind="${kind}" data-person="${esc(d.head)}">${icon(kind === 'slipping' ? 'mail' : 'bell')}${kind === 'slipping' ? 'Check in' : 'Remind'}</button></li>`;
+      <button type="button" class="btn ghost sm" data-action="remind" data-kind="${kind}" data-person="${esc(d.head)}">${icon('bell')}${kind === 'slipping' ? 'Check in' : 'Remind'}</button></li>`;
     const group = (title, kind, list, detail) => `<div class="fu-group">
       <div class="fu-head"><h3>${title} <span class="count">${list.length}</span></h3>${list.length > 1 ? `<button type="button" class="link-btn" data-action="remind-all" data-kind="${kind}">${kind === 'slipping' ? 'Check in with all' : 'Remind all'}</button>` : ''}</div>
       ${list.length ? `<ul class="fu-list">${list.map((x) => row(x.department || x, detail(x), kind)).join('')}</ul>` : `<p class="fu-done">${icon('check')}All in</p>`}</div>`;
     return `<section class="card followup" id="home-followup" aria-labelledby="fu-h" tabindex="-1">
-      <div class="card-head"><h2 id="fu-h">Follow-up</h2><span class="muted">Reminders go by internal email</span></div>
+      <div class="card-head"><h2 id="fu-h">Follow-up</h2><span class="muted">Reminders show on the person’s Home page</span></div>
       ${group('Weekly reports not in', 'report', noReport, (d) => headOf(d.id)?.name || '')}
       ${group(`${esc(S.monthName(S.monthKey()))} numbers not entered`, 'numbers', noNumbers, (d) => headOf(d.id)?.name || '')}
       ${group('Slipping', 'slipping', slip, (x) => x.reasons.join(' · '))}
@@ -1664,14 +1665,14 @@
     }
   };
 
-  // Reminders go out as internal email from the person sending them (demo only, nothing leaves the site).
+  // Reminders are stored as messages and shown on the person's Home page (demo only, nothing leaves the site).
   function reminderMail(p, kind) {
     const first = U.firstName(p);
     const month = S.monthName(S.monthKey());
     if (kind === 'numbers') return { subject: `Reminder: ${month} numbers for ${deptName(p.department)}`, body: `Hi ${first},\n\nA friendly reminder to enter ${deptName(p.department)}'s numbers for ${month}. Open your dashboard and select "Enter ${month} numbers"; it only takes a few minutes, and the framework updates as soon as you save.\n\nThank you!` };
     if (kind === 'slipping') {
       const x = S.slipping().find((y) => y.department.id === p.department);
-      return { subject: `Checking in on ${deptName(p.department)}`, body: `Hi ${first},\n\nI noticed ${deptName(p.department)} could use some attention this week:\n${(x ? x.reasons : ['Scores have dipped']).map((r) => '• ' + r).join('\n')}\n\nCould you reply with what's getting in the way and one or two steps you plan to take? Let me know if you need help.\n\nThank you!` };
+      return { subject: `Checking in on ${deptName(p.department)}`, body: `Hi ${first},\n\nI noticed ${deptName(p.department)} could use some attention this week:\n${(x ? x.reasons : ['Scores have dipped']).map((r) => '• ' + r).join('\n')}\n\nPlease tell me what is getting in the way and one or two steps you plan to take. Let me know if you need help.\n\nThank you!` };
     }
     const kindName = p.role === 'executive' ? 'consolidated' : p.role === 'head' ? 'department' : 'weekly';
     return { subject: `Reminder: ${kindName} report`, body: `Hi ${first},\n\nA friendly reminder to submit your ${kindName} report for the week of ${fmtDate(thisWeek())}.\n\nThank you!` };
@@ -1680,7 +1681,7 @@
     const p = S.person(personId);
     if (!p) return;
     S.sendMail({ to: [p.id], ...reminderMail(p, kind) });
-    U.toast(`Reminder emailed to ${p.name}.`);
+    U.toast(`Reminder sent to ${p.name}. It shows on their Home page.`);
   }
   function remindAll(kind) {
     const ids = myDepts();
@@ -1688,7 +1689,7 @@
       : kind === 'slipping' ? S.slipping().filter((x) => ids.includes(x.department.id)).map((x) => x.department.head)
       : S.state.departments.filter((d) => ids.includes(d.id) && !reportIn(d.head, 'department')).map((d) => d.head);
     heads.forEach((id) => { const p = S.person(id); if (p) S.sendMail({ to: [p.id], ...reminderMail(p, kind) }); });
-    U.toast(`${heads.length} reminder${heads.length === 1 ? '' : 's'} emailed.`);
+    U.toast(`${heads.length} reminder${heads.length === 1 ? '' : 's'} sent.`);
   }
 
   window.EVViews = {
