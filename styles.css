@@ -2,7 +2,7 @@
   VOICE   calm, trustworthy leadership tool for a wellness institution
   IDEA    a well-kept ledger of the strategic plan: clear rows, quiet cards
   COLOUR  Eden Valley deep teal sidebar, light mist workspace, gold accent
-  TYPE    Archivo Black for page titles only; Montserrat for everything else
+  TYPE    Figtree throughout: extra-bold, tightly set titles; regular to bold text
   LAYOUT  sidebar + top bar on desktop; slim top bar + bottom tabs on phones
 */
 
@@ -20,13 +20,13 @@
   --shadow: 0 1px 2px rgba(0, 43, 54, .05);
   --shadow-up: 0 10px 30px -12px rgba(0, 43, 54, .28);
   --side: 264px;
-  --font: Montserrat, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --display: 'Archivo Black', 'Arial Black', sans-serif;
+  --font: Figtree, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --display: Figtree, system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
 * { box-sizing: border-box; min-width: 0; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; font: 15px/1.55 var(--font); color: var(--ink); background: var(--bg); overflow-x: clip; }
+body { margin: 0; font: 15.5px/1.55 var(--font); font-variant-numeric: tabular-nums; color: var(--ink); background: var(--bg); overflow-x: clip; }
 img { max-width: 100%; display: block; }
 a { color: var(--teal-700); }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -188,7 +188,7 @@ main { flex: 1; width: 100%; max-width: 1280px; margin: 0 auto; padding: clamp(2
 
 /* ---------------- Page header & cards ---------------- */
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
-.page-head h1 { font-family: var(--display); font-weight: 400; font-size: clamp(26px, 3vw, 32px); color: var(--teal-900); letter-spacing: -.01em; }
+.page-head h1 { font-family: var(--display); font-weight: 800; letter-spacing: -.025em; font-size: clamp(26px, 3vw, 32px); color: var(--teal-900); }
 .lede { color: var(--muted); margin: 6px 0 0; max-width: 68ch; }
 .page-actions { display: flex; gap: 10px; }
 
@@ -209,7 +209,7 @@ main { flex: 1; width: 100%; max-width: 1280px; margin: 0 auto; padding: clamp(2
 /* ---------------- Home ---------------- */
 .home-hero { margin-bottom: 22px; }
 .home-hero .date { font-size: 13px; font-weight: 700; color: var(--teal-700); margin: 0 0 4px; }
-.home-hero h1 { font-family: var(--display); font-weight: 400; font-size: clamp(28px, 3.4vw, 36px); color: var(--teal-900); }
+.home-hero h1 { font-family: var(--display); font-weight: 800; letter-spacing: -.025em; font-size: clamp(28px, 3.4vw, 36px); color: var(--teal-900); }
 .home-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .home-side { display: grid; gap: 18px; }
 
@@ -603,7 +603,7 @@ body.welcome-open { overflow: hidden; }
 body.welcome-open .shell, body.welcome-open .tabbar { visibility: hidden; }
 .welcome-inner { max-width: 960px; margin: 0 auto; padding: clamp(28px, 6vh, 64px) 20px 40px; text-align: center; }
 .welcome-logo { width: 190px; margin: 0 auto 18px; }
-.welcome h1 { font-family: var(--display); font-weight: 400; font-size: clamp(30px, 4.5vw, 44px); color: var(--teal-900); }
+.welcome h1 { font-family: var(--display); font-weight: 800; letter-spacing: -.025em; font-size: clamp(30px, 4.5vw, 44px); color: var(--teal-900); }
 .welcome .lede { margin: 10px auto 28px; font-size: 16.5px; }
 .welcome-foot { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 26px; }
 .welcome-foot .muted { font-size: 13px; }
