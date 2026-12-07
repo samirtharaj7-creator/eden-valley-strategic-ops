@@ -288,8 +288,7 @@
         ${S.state.departments.map((d) => `<a href="#dashboard-${d.id}" class="${deptId === d.id ? 'on' : ''}" ${deptId === d.id ? 'aria-current="page"' : ''}><span class="dot" style="--dot:${U.DEPT_COLOR[d.id]}"></span>${esc(d.name)}</a>`).join('')}
       </nav>` : '';
 
-    // The framework is its own navigation: its department cards open each dashboard.
-    return deptId ? tabs + departmentDashboard(deptId) : institutionDashboard();
+    return tabs + (deptId ? departmentDashboard(deptId) : institutionDashboard());
   }
 
   function scoreTiles(m, hist) {

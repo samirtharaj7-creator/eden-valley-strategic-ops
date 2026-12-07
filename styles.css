@@ -1193,3 +1193,9 @@ button.fw-dept { width: 100%; font: inherit; text-align: left; cursor: pointer; 
   .fw-actions { width: 100%; justify-content: center; }
   .fu-list li { flex-wrap: wrap; }
 }
+
+/* Title never overlaps: the brand keeps its width, the title wraps beside it */
+.fw-brand { flex: none; }
+.fw-head > div { flex: 0 1 auto; min-width: 0; }
+/* Every department tab stays visible: wrap instead of scrolling (phones still scroll) */
+@media (min-width: 821px) { .pill-tabs { flex-wrap: wrap; overflow: visible; padding-bottom: 4px; } }
