@@ -21,7 +21,7 @@
   const shortExec = (ex) => (ex ? ex.title.replace(' / COO', '') : 'Treasurer / CFO');
 
   const CSS = `
-    *{box-sizing:border-box} body{margin:0;font:14px/1.45 Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:#17251C;background:#F5F8F3}
+    *{box-sizing:border-box} body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#17251C;background:#F5F8F3}
     .page{max-width:920px;margin:24px auto;background:#fff;padding:40px 44px;border-radius:14px;box-shadow:0 10px 30px -18px rgba(12,53,32,.4)}
     .tools{max-width:920px;margin:20px auto 0;display:flex;justify-content:flex-end;gap:8px}
     .tools button{font:inherit;font-weight:700;padding:9px 16px;border-radius:99px;border:1px solid #1E7A3E;background:#1E7A3E;color:#fff;cursor:pointer}
@@ -161,7 +161,7 @@
           <div><div class="eyebrow">Eden Valley · Institutional strategic direction</div><h1>${esc(title)}</h1><div style="color:#5B6B60">${esc(institution.cycle || '2027 planning cycle')} · ${esc(qName(q))}${live ? ', quarter in progress' : ''}</div></div>
           <div class="meta">Prepared ${esc(fmtDate(prepared))}, ${esc(String(window.EVData.now().getFullYear()))}<br>by ${esc(me?.name || '')}</div>
         </header>
-        <p class="sample">Illustrative data only — demonstrates how reporting would look</p>
+        <p class="sample">Sample data for demonstration</p>
 
         <h2>Institution summary</h2>
         <div class="summary">

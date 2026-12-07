@@ -67,7 +67,7 @@
       <div class="help-card">
         <p><b>Implementation</b> is how much of the planned work is done: the average progress of the tasks under each objective.</p>
         <p><b>Outcome achievement</b> is whether results are happening: how far each measure has moved from its starting point toward its target.</p>
-        <p>Institution scores give the five departments equal weight.</p>
+        <p>Institution scores give every department equal weight.</p>
       </div>
     </details>`;
 
@@ -471,7 +471,7 @@
           <div class="fw-quarters" role="group" aria-label="Quarter for the report">
             ${trend.map((q, i) => `<button type="button" data-action="report-quarter" data-q="${i}" aria-pressed="${i === qi}" class="${i === qi ? 'on' : ''}">${esc(q.label)}<small>${i === 3 ? 'now' : esc(String(q.year))}</small></button>`).join('')}
           </div>
-          <p class="muted">The framework’s President’s report: each department’s January deliverables, quarter execution, outcome measures and an executive note, plus the institution summary.</p>
+          <p class="muted">Each department’s January deliverables, quarter progress, outcome measures and executive note, with the institution summary.</p>
         </div>
         <iframe class="br-preview" title="President’s report preview, ${esc(qName(trend[qi]))}" srcdoc="${esc(window.EVReport.build(qi, { preview: true }))}"></iframe>
         <div class="form-actions">
@@ -1152,7 +1152,7 @@
         ${d.standard ? `<p class="note">${esc(d.standard)}</p>` : ''}`)}
       ${d.oneSheet ? sec('02', 'What the President expects', 'President', `
         <div class="table-wrap"><table class="sd-table"><thead><tr><th>Expectation</th><th>How we measure it</th><th>Target</th></tr></thead>
-          <tbody>${objs.map((o, i) => { const k = S.state.kpis.find((x) => x.objective === o.id); return `<tr><td><b>${i + 1}. ${esc(o.title)}</b>${o.detail ? ` — ${esc(o.detail)}` : ''}</td><td>${esc(k?.how || '')}</td><td>${esc(k ? kpiTarget(k) : '')}</td></tr>`; }).join('')}</tbody></table></div>
+          <tbody>${objs.map((o, i) => { const k = S.state.kpis.find((x) => x.objective === o.id); return `<tr><td><b>${i + 1}. ${esc(o.title)}</b>${o.detail ? `: ${esc(o.detail)}` : ''}</td><td>${esc(k?.how || '')}</td><td>${esc(k ? kpiTarget(k) : '')}</td></tr>`; }).join('')}</tbody></table></div>
         <div class="sd-focus"><h3>Please bring back to me</h3><ol class="sd-bring">${d.bringBack.map(([a, b]) => `<li><b>${esc(a)}:</b> ${esc(b)}</li>`).join('')}</ol><p>${esc(d.focusNote)}</p></div>`) : sec('02', 'What needs to improve', `President and ${exTitle}`, `
         <div class="table-wrap"><table class="sd-table"><thead><tr><th>Priority</th><th>${esc(d.improveCol)}</th><th>Desired result</th></tr></thead>
           <tbody>${d.improve.map(([a, b, c]) => `<tr><td><b>${esc(a)}</b></td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table></div>
@@ -1212,7 +1212,7 @@
     }).join('');
 
     return `
-      ${pageHead('Team chat', 'Leadership and department conversations, kept separate.')}
+      ${pageHead('Team chat', 'Separate channels for leadership and for each department.')}
       <div class="chat">
         <nav class="channels" aria-label="Channels">${chans.map((c) => {
           const n = c.id === V.channel ? 0 : unreadIn(c.id);
@@ -1353,7 +1353,7 @@
     const label = FOLDERS.find((x) => x[0] === f)[1];
     const emptyText = { inbox: 'New email from your colleagues will appear here.', starred: 'Star an email to keep it handy here.', sent: 'Email you send will appear here.', archive: 'Archived email is kept here.' }[f];
     return `
-      ${pageHead('Mail', 'Internal email between Eden Valley staff. It stays inside this system.', `<button type="button" class="btn primary" data-action="compose">${icon('pen')}<span>Write email</span></button>`)}
+      ${pageHead('Mail', 'Internal email between Eden Valley staff.', `<button type="button" class="btn primary" data-action="compose">${icon('pen')}<span>Write email</span></button>`)}
       <div class="mail ${open ? 'reading' : ''}">
         <nav class="folders" aria-label="Mail folders">${FOLDERS.map(([id, name, ic]) => `
           <button type="button" class="${id === f ? 'on' : ''}" data-action="mail-folder" data-folder="${id}" ${id === f ? 'aria-current="true"' : ''}>${icon(ic)}<span>${name}</span>${id === 'inbox' && unread ? `<span class="badge">${unread}</span>` : ''}</button>`).join('')}
