@@ -372,6 +372,7 @@
     const total = S.state.tasks.filter((t) => t.objective === o.id).length;
     return `<details class="obj" style="--pc:${p.color}">
       <summary>
+        <span class="dot" style="--dot:${p.color}" title="${esc(p.name)}"></span>
         <span class="obj-title"><b>${esc(o.title)}</b><small>${showDept ? esc(deptName(o.department)) + ' · ' : ''}${esc(p.name)}</small></span>
         <span class="obj-nums"><span title="Implementation"><i class="impl"></i>${round(S.implementation(o.id))}%</span><span title="Outcome achievement"><i class="out"></i>${round(S.outcome(o.id))}%</span></span>
         ${icon('down', 'obj-chev')}
@@ -458,7 +459,7 @@
         ${items.map((t) => {
           const o = S.objective(t.objective);
           return `<button type="button" class="bcard" data-action="open-task" data-id="${esc(t.id)}" style="--pc:${S.pillar(o.pillar).color}">
-            <b>${esc(t.title)}</b><small>${esc(deptName(o.department))}</small>
+            <b>${esc(t.title)}</b><small>${pillarDot(o.pillar)}${esc(deptName(o.department))}</small>
             ${C.meter(t.progress, s === 'completed' ? 'done' : 'impl')}
             <span class="bcard-foot">${avatar(S.person(t.owner), 'sm')}<span>${t.progress}%</span><span class="${s === 'overdue' ? 'late' : ''}">${icon('clock')}${esc(fmtDate(t.dueDate))}</span></span>
           </button>`;
@@ -694,7 +695,7 @@
     const cols = S.state.pillars.map((p) => {
       const os = objs.filter((o) => o.pillar === p.id);
       return `<section class="pillar-col" style="--pc:${p.color}">
-        <header><h2>${esc(p.name)}</h2><div class="pc-nums"><span><i class="impl"></i>${round(avg(os.map((o) => S.implementation(o.id))))}% implementation</span><span><i class="out"></i>${round(avg(os.map((o) => S.outcome(o.id))))}% outcome</span></div></header>
+        <header><h2><span class="dot" style="--dot:${p.color}"></span>${esc(p.name)}</h2><div class="pc-nums"><span><i class="impl"></i>${round(avg(os.map((o) => S.implementation(o.id))))}% implementation</span><span><i class="out"></i>${round(avg(os.map((o) => S.outcome(o.id))))}% outcome</span></div></header>
         ${os.map((o) => objectiveRow(o, !dep)).join('') || '<p class="muted">No objectives.</p>'}
       </section>`;
     }).join('');
@@ -755,7 +756,7 @@
       const open = u.role === 'president' ? false : u.department === d.id;
       return `<details class="dept-card" ${open ? 'open' : ''} style="--pc:${U.DEPT_COLOR[d.id]}">
         <summary>
-          <span class="dc-name">${esc(d.name)}</span>
+          <span class="dc-name"><span class="dot" style="--dot:${U.DEPT_COLOR[d.id]}"></span>${esc(d.name)}</span>
           <span class="dc-head">${avatar(head)}<span><b>${esc(head?.name)}</b><small>${esc(head?.title)}</small></span></span>
           <span class="dc-foot"><span>${staff.length} staff</span><span>${round(m.implementation)}% implementation</span>${icon('down', 'obj-chev')}</span>
         </summary>
