@@ -82,14 +82,15 @@
     if(existing&&existing.status==='reviewed')throw Error('This report has already been reviewed.');
     const content={accomplishments:fields.accomplishments.trim(),challenges:fields.challenges.trim(),nextPlan:fields.nextPlan.trim(),helpNeeded:fields.helpNeeded.trim()};
     if(submit&&(!content.accomplishments||!content.nextPlan))throw Error('Accomplishments and next week’s plan are required to submit.');
-    if(existing){Object.assign(existing,content,{status:submit?'submitted':'draft'});}
-    else state.reports.unshift({id:'r'+state.nextId++,type,department:user().department,author:user().id,week,status:submit?'submitted':'draft',...content,reviewComment:'',reviewer:null});
+    const stamp=submit?{submittedAt:new Date().toISOString()}:{};
+    if(existing){Object.assign(existing,content,{status:submit?'submitted':'draft'},stamp);}
+    else state.reports.unshift({id:'r'+state.nextId++,type,department:user().department,author:user().id,week,status:submit?'submitted':'draft',...content,...stamp,reviewComment:'',reviewer:null});
     save();
   }
   function reviewReport(id,comment){
     const r=byId('reports',id);if(!r||!canReviewReport(r))throw Error('This report cannot be reviewed.');
     if(!comment.trim())throw Error('Add a review comment.');
-    r.status='reviewed';r.reviewComment=comment.trim();r.reviewer=user().id;save();
+    r.status='reviewed';r.reviewComment=comment.trim();r.reviewer=user().id;r.reviewedAt=new Date().toISOString();save();
   }
   const channels=()=>state.channels.filter(c=>user().role==='president'?c.id==='leadership':user().role==='head'?c.id==='leadership'||c.id===user().department:c.id===user().department);
   function postMessage(channel,text){

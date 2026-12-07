@@ -1,131 +1,511 @@
-(function(){
+/* App shell: routing, sidebar, top bar, phone tab bar, person picker,
+   search, guided demo and all delegated click / form handling. */
+(function () {
   'use strict';
-  const S=window.EVStore,D=window.EVData,C=window.EVCharts;
+
+  const S = window.EVStore;
+  const C = window.EVCharts;
+  const U = window.EVUI;
+  const V = window.EVViews;
+  const { esc, icon, avatar } = U;
+
   S.init();
-  const $=s=>document.querySelector(s);
-  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const name=id=>S.person(id)?.name||'Unknown';
-  const dep=id=>S.department(id)?.name||'Unknown department';
-  const round=n=>Math.round(n||0);
-  const fmt=(n,unit)=>unit==='$'?'$'+Number(n).toLocaleString():Number(n).toLocaleString()+(unit==='%'?'%':unit==='/ 5'?' / 5':' '+unit);
-  const date=s=>s?new Date(s+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}):'';
-  const icon={dashboard:'<path d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z"/>',strategy:'<path d="M4 4h6v6H4zM14 4h6v6h-6zM9 10v5M17 10v5M5 19h14M5 15h4v4H5zM15 15h4v4h-4z"/>',tasks:'<path d="M4 5h16M4 12h16M4 19h16M6 3v4M6 10v4M6 17v4"/>',reports:'<path d="M6 3h9l4 4v14H6zM15 3v5h4M9 12h7M9 16h7"/>',chat:'<path d="M4 4h16v13H9l-5 4zM8 9h8M8 13h6"/>',team:'<circle cx="12" cy="7" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2z"/>'};
-  const svgIcon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon[k]}</svg>`;
-  const help='<span class="help" title="Implementation is average task completion. Outcome achievement compares KPI values with their baseline and target.">Implementation tracks planned work; outcome achievement tracks KPI results.</span>';
-  let filters={department:'',status:'',pillar:'',owner:''},strategyFilter='',chatChannel='',reportTab='current';
-  let currentRoute='';
-  function page(title,subtitle,actions=''){return `<div class="page-head"><div><div class="eyebrow">Eden Valley · 2023–2028 strategic plan</div><h1>${esc(title)}</h1><p class="lead">${subtitle}</p></div><div class="actions">${actions}</div></div>`;}
-  function delta(key,id){const h=S.history(id),prev=h[h.length-2],now=h[h.length-1];if(!prev||!now)return '<span class="stat-note">Current week</span>';const d=now[key]-prev[key];return `<span class="delta ${d<0?'down':''}">${d<0?'▼':'▲'} ${Math.abs(d).toFixed(1)} percentage points vs last week</span>`;}
-  function stat(label,value,extra,note=''){return `<div class="card"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div>${extra||''}${note?`<div class="stat-note">${esc(note)}</div>`:''}</div>`;}
-  const pill=status=>`<span class="pill ${status==='completed'||status==='reviewed'?'green':status==='overdue'?'red':status==='submitted'?'gold':status==='not started'||status==='missing'?'gray':''}">${esc(status)}</span>`;
-  function shell(route){
-    const u=S.user(),nav=[['dashboard','Dashboard'],['strategy','Strategy'],['tasks','Tasks'],['reports','Weekly reports'],['chat','Team chat'],['team','Team']];
-    const home=u.role==='president'?'#dashboard':u.role==='head'?'#dashboard-'+u.department:'#dashboard';
-    $('#sidebar').innerHTML=`<div class="brand"><a href="${home}" aria-label="Eden Valley home"><img src="assets/logo-white.png" alt="Eden Valley"></a><div class="brand-caption">Strategic operations</div></div><div class="switcher"><label class="switch-label" for="person-switch">Viewing as</label><select id="person-switch">${S.state.people.map(p=>`<option value="${esc(p.id)}" ${p.id===u.id?'selected':''}>${esc(p.name)} · ${esc(p.title)}</option>`).join('')}</select><div class="identity">${esc(u.title)} · ${u.role==='president'?'Institution':esc(dep(u.department))}</div></div><div class="nav-caption">Workspace</div><nav class="nav" aria-label="Main navigation">${nav.map(([key,label])=>`<a href="${key==='dashboard'?home:'#'+key}" class="${route===key?'active':''}">${svgIcon(key)}${label}</a>`).join('')}</nav><div class="side-bottom"><button type="button" id="reset-data">Reset demo data</button><p>Prototype · Browser storage only<br>All names are fictional samples.</p></div>`;
-    $('#topbar').innerHTML=`<span class="crumb">${esc(nav.find(x=>x[0]===route)?.[1]||'Dashboard')}</span><div class="top-person"><span class="avatar">${esc(u.name.split(' ').map(x=>x[0]).slice(-2).join(''))}</span><span>${esc(u.name)}</span></div>`;
+
+  const $ = (sel) => document.querySelector(sel);
+  const me = () => S.user();
+  const deptName = (id) => S.department(id)?.name || '';
+  const homeDash = () => (me().role === 'president' ? '#dashboard' : '#dashboard-' + me().department);
+
+  // ---------- Routing (plain hashes only) ----------
+  const ROUTES = {
+    home: { label: 'Home', icon: 'home', view: () => V.home() },
+    dashboard: { label: 'Dashboard', icon: 'dashboard', view: (sub) => V.dashboard(sub) },
+    tasks: { label: 'Tasks', icon: 'tasks', view: () => V.tasks() },
+    reports: { label: 'Weekly reports', short: 'Reports', icon: 'reports', view: () => V.reports() },
+    strategy: { label: 'Strategy', icon: 'strategy', view: () => V.strategy() },
+    chat: { label: 'Team chat', icon: 'chat', view: () => V.chat() },
+    team: { label: 'Team', icon: 'team', view: () => V.team() }
+  };
+  const NAV = ['home', 'dashboard', 'tasks', 'reports', 'strategy', 'chat', 'team'];
+
+  function parseHash() {
+    const raw = location.hash.replace(/^#\/?/, '');
+    const [route, ...rest] = raw.split(/[/-]/);
+    return ROUTES[route] ? { route, sub: rest.join('-') || null } : { route: 'home', sub: null };
   }
-  function render(){
-    let path=location.hash.replace(/^#\/?/,'').split(/[\/-]/).filter(Boolean),route=path[0]||'dashboard',u=S.user();
-    if(!['dashboard','strategy','tasks','reports','chat','team'].includes(route)){location.hash='#dashboard';return;}
-    if(route==='dashboard'&&path[1]&&!S.canSeeDepartment(path[1])){location.hash=u.role==='president'?'#dashboard':'#dashboard-'+u.department;return;}
-    if(route==='dashboard'&&u.role==='head'&&!path[1]){location.hash='#dashboard-'+u.department;return;}
-    currentRoute=route;shell(route);
-    $('#app').innerHTML=route==='dashboard'?dashboard(path[1]):route==='strategy'?strategy():route==='tasks'?tasks():route==='reports'?reports():route==='chat'?chat():team();
-    document.title=`${route[0].toUpperCase()+route.slice(1)} | Eden Valley Strategic Operations`;
+
+  function go(hash) {
+    if (location.hash === hash) render();
+    else location.hash = hash;
   }
-  function dashboard(id){
-    const u=S.user();if(u.role==='staff')return staffDashboard();
-    if(id)return departmentDashboard(id);
-    const m=S.institutionMetrics(),week=D.monday(),submitted=S.state.reports.filter(r=>r.type==='department'&&r.week===week&&['submitted','reviewed'].includes(r.status)).length;
-    const overdue=S.state.tasks.filter(S.isOverdue).length;
-    const selector=`<label class="sr-only" for="dashboard-select">Dashboard scope</label><select id="dashboard-select"><option value="">Entire institution</option>${S.state.departments.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}</select>`;
-    const pillarCards=S.state.pillars.map(p=>{const os=S.state.objectives.filter(o=>o.pillar===p.id);const imp=os.reduce((a,o)=>a+S.implementation(o.id),0)/os.length;const out=os.reduce((a,o)=>a+S.outcome(o.id),0)/os.length;return `<div class="mini-stat" style="text-align:center">${C.ring(imp,p.color,p.name+' implementation')}<strong style="font-size:12px">${esc(p.name)}</strong><small>Outcome achievement ${round(out)}%</small></div>`;}).join('');
-    const reports=S.state.reports.filter(r=>r.type==='department').sort((a,b)=>b.week.localeCompare(a.week)).slice(0,4);
-    return page('Institution dashboard','A clear view of strategy delivery and results across Eden Valley.',selector)+`<div class="grid stats">${stat('Implementation',round(m.implementation)+'%',delta('implementation'), 'Equal weight for each department')}${stat('Outcome achievement',round(m.outcome)+'%',delta('outcome'))}${stat('Department reports this week',submitted+'/5','<span class="stat-note">Submitted or reviewed</span>')}${stat('Overdue tasks',overdue,'<span class="stat-note">Across all departments</span>')}</div><div class="notice">${help} Institution scores average the five departments equally.</div><div class="section-grid"><div class="card"><div class="section-header"><h2>Strategic implementation over time</h2><span class="pill">8 weeks</span></div>${C.line(S.history())}<div class="legend"><span><i style="background:#00647B"></i>Implementation</span><span><i style="background:#E5A93B"></i>Outcome achievement</span></div></div><div class="card"><h2>Progress by pillar</h2><div class="mini-grid">${pillarCards}</div><p class="help" style="margin:15px 0 0">Rings show implementation. Outcome achievement is listed below each pillar.</p></div></div><div class="section-grid"><div class="card"><h2>Department comparison</h2><div class="legend"><span>Implementation</span></div>${C.bars(S.state.departments.map(d=>({label:d.name,value:S.departmentMetrics(d.id).implementation,href:'#dashboard-'+d.id})))}<div class="legend"><span>Outcome achievement</span></div>${C.bars(S.state.departments.map(d=>({label:d.name,value:S.departmentMetrics(d.id).outcome,href:'#dashboard-'+d.id})))}</div><div class="card"><div class="section-header"><h2>Latest department reports</h2><a class="text-link" href="#reports">View all</a></div>${reports.length?`<div class="list">${reports.map(r=>`<div class="list-item"><div><div class="item-title">${esc(dep(r.department))}</div><div class="item-sub">Week of ${date(r.week)} · ${esc(name(r.author))}</div></div><div class="item-end">${pill(r.status)}<br><button class="text-link" data-report="${esc(r.id)}">Open</button></div></div>`).join('')}</div>`:'<div class="empty">No department reports yet.</div>'}</div></div>`;
+
+  // ---------- Badges ----------
+  function badges() {
+    return { tasks: V.myTaskAlerts().length, reports: V.reportBadge(), chat: V.chatBadge() };
   }
-  function departmentDashboard(id){
-    const d=S.department(id);if(!d)return '<div class="empty">Department not found.</div>';
-    const m=S.departmentMetrics(id),os=S.state.objectives.filter(o=>o.department===id),ks=S.state.kpis.filter(k=>k.department===id),ts=S.state.tasks.filter(t=>S.objective(t.objective)?.department===id),r=S.state.reports.find(r=>r.type==='department'&&r.department===id&&r.week===D.monday());
-    const u=S.user(),selector=u.role==='president'?`<select id="dashboard-select" aria-label="Dashboard scope"><option value="">Entire institution</option>${S.state.departments.map(x=>`<option value="${esc(x.id)}" ${x.id===id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'';
-    const kpiCards=ks.map(k=>`<div class="card kpi-card"><div class="item-title">${esc(k.name)}</div><div class="value">${esc(fmt(k.current,k.unit))}</div><div class="item-sub">Target ${esc(fmt(k.target,k.unit))} · Baseline ${esc(fmt(k.baseline,k.unit))}</div><div class="kpi-footer"><div>${pill(round(S.kpiAchievement(k))+'% achieved')}<br>${u.role==='head'&&u.department===id?`<button class="text-link" data-kpi="${esc(k.id)}" style="margin-top:9px">Update value</button>`:''}</div>${C.spark(k.history)}</div></div>`).join('');
-    const objectiveCards=os.map(o=>objectiveCard(o)).join('');
-    const statuses=['not started','in progress','completed','overdue'];
-    return page(d.name,'Department results, planned work, and weekly reporting in one view.',selector)+`<div class="grid stats">${stat('Implementation',round(m.implementation)+'%',delta('implementation',id))}${stat('Outcome achievement',round(m.outcome)+'%',delta('outcome',id))}${stat('Tasks completed',ts.filter(t=>t.status==='completed').length+'/'+ts.length,'<span class="stat-note">Department total</span>')}${stat('Weekly report',r?r.status:'Missing',`<span class="stat-note">Week of ${date(D.monday())}</span>`)}</div><div class="notice">${help}</div><div class="section-grid"><div class="card"><h2>Eight-week trend</h2>${C.line(S.history(id))}<div class="legend"><span><i style="background:#00647B"></i>Implementation</span><span><i style="background:#E5A93B"></i>Outcome achievement</span></div></div><div class="card"><h2>Tasks by status</h2><div class="mini-grid" style="grid-template-columns:repeat(2,1fr)">${statuses.map(st=>`<div class="mini-stat"><strong>${ts.filter(t=>S.status(t)===st).length}</strong><small>${esc(st)}</small></div>`).join('')}</div><p style="margin:15px 0 0"><a class="text-link" href="#tasks">View tasks</a></p></div></div><div class="section-header"><h2>Key performance indicators</h2><span class="help">Current value compared with target</span></div><div class="grid kpi-grid">${kpiCards}</div><div class="section-header"><h2>Strategic objectives</h2></div><div class="grid objective-grid">${objectiveCards}</div>`;
+  const badge = (n) => (n ? `<span class="badge" aria-label="${n} waiting">${n}</span>` : '');
+
+  // ---------- Sidebar ----------
+  function sidebar(route, b) {
+    const u = me();
+    return `
+      <div class="brand">
+        <a href="#home" aria-label="Eden Valley home"><img src="assets/logo-white.png" alt="Eden Valley"></a>
+        <span>Strategic plan 2023–2028</span>
+      </div>
+      <button type="button" class="profile" data-action="switch-person" aria-label="Switch person (currently ${esc(u.name)})">
+        ${avatar(u)}<span class="profile-text"><b>${esc(u.name)}</b><small>${esc(u.role === 'president' ? 'President' : u.title)}</small></span>${icon('swap', 'profile-swap')}
+      </button>
+      <nav class="nav" aria-label="Main">
+        ${NAV.map((key) => {
+          const r = ROUTES[key];
+          const on = route === key;
+          return `<a href="${key === 'dashboard' ? homeDash() : '#' + key}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(r.icon)}<span>${r.label}</span>${badge(b[key])}</a>`;
+        }).join('')}
+      </nav>
+      <div class="side-foot">
+        <button type="button" class="side-link" data-action="tour-start">${icon('play')}Guided demo</button>
+        <button type="button" class="side-link" data-action="reset">${icon('refresh')}Reset demo data</button>
+        <p class="sample-note">${icon('eye')}Sample data, saved in this browser only. All names are fictional.</p>
+      </div>`;
   }
-  function staffDashboard(){
-    const u=S.user(),m=S.departmentMetrics(u.department),ts=S.visibleTasks(),r=S.state.reports.find(x=>x.type==='staff'&&x.author===u.id&&x.week===D.monday());
-    return page('My work',`Your tasks, weekly report, and ${esc(dep(u.department))} summary.`)+`<div class="grid stats">${stat('My tasks',ts.length,'<span class="stat-note">Assigned to you</span>')}${stat('Completed tasks',ts.filter(t=>t.status==='completed').length,'<span class="stat-note">All time</span>')}${stat('Department implementation',round(m.implementation)+'%',delta('implementation',u.department))}${stat('Department outcome achievement',round(m.outcome)+'%',delta('outcome',u.department))}</div><div class="notice">${help}</div><div class="section-grid"><div class="card"><div class="section-header"><h2>My active tasks</h2><a class="text-link" href="#tasks">All tasks</a></div>${taskList(ts.filter(t=>t.status!=='completed').slice(0,5))}</div><div class="card"><h2>This week’s report</h2><p>${r?pill(r.status):pill('missing')}</p><p class="help">Share accomplishments, challenges, plans, and support needs with your department head.</p><a class="btn" style="display:inline-block;text-decoration:none" href="#reports">${r?'View report':'Write report'}</a></div></div>`;
+
+  // ---------- Top bar ----------
+  function topbar(route, sub) {
+    const crumbs = [`<a href="#home">Home</a>`];
+    if (route !== 'home') {
+      if (route === 'dashboard' && sub && me().role === 'president') {
+        crumbs.push(`<a href="#dashboard">Dashboard</a>`, `<span aria-current="page">${esc(deptName(sub))}</span>`);
+      } else {
+        crumbs.push(`<span aria-current="page">${ROUTES[route].label}</span>`);
+      }
+    }
+    const title = route === 'dashboard' && sub ? deptName(sub) : ROUTES[route].label;
+    return `
+      <a href="#home" class="mob-logo" aria-label="Home"><img src="assets/logo-mark.png" alt=""></a>
+      <nav class="crumbs" aria-label="Breadcrumb">${crumbs.join(`<span class="sep">›</span>`)}</nav>
+      <span class="mob-title">${esc(title)}</span>
+      <div class="search" role="search">
+        ${icon('search')}
+        <label class="sr-only" for="search">Search</label>
+        <input id="search" type="search" autocomplete="off" placeholder="Search tasks, measures, people…" aria-controls="search-results" aria-expanded="false" aria-autocomplete="list">
+        <kbd>/</kbd>
+        <ul id="search-results" class="search-results" role="listbox" hidden></ul>
+      </div>
+      <button type="button" class="icon-btn mob-search" data-action="mobile-search" aria-label="Search">${icon('search')}</button>
+      <button type="button" class="btn primary top-new" data-action="new-task">${icon('plus')}<span>New task</span></button>
+      <button type="button" class="top-avatar" data-action="switch-person" aria-label="Switch person">${avatar(me())}</button>`;
   }
-  function objectiveCard(o){const p=S.pillar(o.pillar),ks=S.state.kpis.filter(k=>k.objective===o.id),imp=S.implementation(o.id),out=S.outcome(o.id);return `<div class="card objective-card ${o.pillar==='innovate'?'gold':o.pillar==='resource'?'green':''}"><span class="pill ${o.pillar==='innovate'?'gold':o.pillar==='resource'?'green':''}">${esc(p.name)}</span><h3 style="margin-top:11px">${esc(o.title)}</h3><div class="item-sub">${esc(dep(o.department))}</div><div class="dual"><div><div class="num">${round(imp)}%</div><div class="label">IMPLEMENTATION</div><div class="bar-track"><div class="bar-fill" style="width:${imp}%"></div></div></div><div><div class="num">${round(out)}%</div><div class="label">OUTCOME ACHIEVEMENT</div><div class="bar-track"><div class="bar-fill gold" style="width:${out}%"></div></div></div></div><div class="item-sub">${ks.map(k=>`${esc(k.name)}: <strong>${esc(fmt(k.current,k.unit))}</strong> / ${esc(fmt(k.target,k.unit))}`).join('<br>')}</div></div>`;}
-  function strategy(){
-    const u=S.user(),allowed=u.role==='president'?S.state.departments:[S.department(u.department)];if(!allowed.some(d=>d.id===strategyFilter))strategyFilter=u.role==='president'?'':u.department;
-    const select=`<label class="sr-only" for="strategy-dep">Filter department</label><select id="strategy-dep">${u.role==='president'?'<option value="">All departments</option>':''}${allowed.map(d=>`<option value="${esc(d.id)}" ${strategyFilter===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`;
-    return page('Strategy map','Objectives connect day-to-day work to the three pillars of the 2023–2028 plan.',select)+`<div class="notice">${help} ${u.role==='president'?'Filter by department to see a focused view.':'Showing your department’s objectives.'}</div><div class="strategy-cols">${S.state.pillars.map(p=>{const os=S.state.objectives.filter(o=>o.pillar===p.id&&(!strategyFilter||o.department===strategyFilter));return `<section class="strategy-col ${p.id==='innovate'?'gold':p.id==='resource'?'green':''}"><div class="eyebrow">Strategic pillar</div><h2>${esc(p.name)}</h2>${os.map(objectiveCard).join('')||'<div class="empty">No objectives here.</div>'}</section>`;}).join('')}</div>`;
+
+  // ---------- Phone tab bar ----------
+  function tabbar(route, b) {
+    const items = [['home', 'Home'], ['dashboard', 'Dashboard'], ['tasks', 'Tasks'], ['reports', 'Reports']];
+    const moreOn = ['strategy', 'chat', 'team'].includes(route);
+    return items.map(([key, label]) => `<a href="${key === 'dashboard' ? homeDash() : '#' + key}" class="${route === key ? 'on' : ''}" ${route === key ? 'aria-current="page"' : ''}>${icon(ROUTES[key].icon)}<span>${label}</span>${badge(b[key])}</a>`).join('')
+      + `<button type="button" class="${moreOn ? 'on' : ''}" data-action="more">${icon('more')}<span>More</span>${badge(b.chat)}</button>`;
   }
-  function taskList(ts){return ts.length?`<div class="list">${ts.map(t=>`<div class="list-item"><div><button class="text-link item-title" data-task="${esc(t.id)}">${esc(t.title)}</button><div class="item-sub">${esc(dep(S.objective(t.objective)?.department))} · Due ${date(t.dueDate)}</div></div><div class="item-end">${pill(S.status(t))}<div class="item-sub">${round(t.progress)}%</div></div></div>`).join('')}</div>`:'<div class="empty">No tasks to show.</div>';}
-  function tasks(){
-    const u=S.user(),visible=S.visibleTasks(),deps=u.role==='president'?S.state.departments:[S.department(u.department)];
-    const selected=visible.filter(t=>(!filters.department||S.objective(t.objective)?.department===filters.department)&&(!filters.status||S.status(t)===filters.status)&&(!filters.pillar||S.objective(t.objective)?.pillar===filters.pillar)&&(!filters.owner||t.owner===filters.owner));
-    const owners=[...new Set(visible.map(t=>t.owner))].map(id=>S.person(id));
-    const select=(id,label,options,value)=>`<label>${label}<select data-filter="${id}"><option value="">${({Department:'All departments',Status:'Any status',Pillar:'All pillars',Owner:'Everyone'})[label]||'All'}</option>${options.map(([v,n])=>`<option value="${esc(v)}" ${value===v?'selected':''}>${esc(n)}</option>`).join('')}</select></label>`;
-    return page(u.role==='staff'?'My tasks':'Tasks',u.role==='president'?'Department head assignments across the institution.':u.role==='head'?'Work assigned across your department.':'Track your own work and add tasks for yourself.','<button class="btn" id="new-task">+ New task</button>')+`<div class="filters">${u.role==='president'?select('department','Department',deps.map(d=>[d.id,d.name]),filters.department):''}${select('status','Status',['not started','in progress','completed','overdue'].map(x=>[x,x]),filters.status)}${select('pillar','Pillar',S.state.pillars.map(p=>[p.id,p.name]),filters.pillar)}${u.role!=='staff'?select('owner','Owner',owners.map(p=>[p.id,p.name]),filters.owner):''}</div><div class="card"><div class="section-header"><h2>${selected.length} ${selected.length===1?'task':'tasks'}</h2><span class="help">Select a task to update progress or add a note.</span></div><div class="table-wrap"><table class="table"><thead><tr><th>Task</th><th>Objective</th><th>Owner</th><th>Due</th><th>Status</th><th>Progress</th></tr></thead><tbody>${selected.map(t=>`<tr><td><button class="text-link main-cell" data-task="${esc(t.id)}">${esc(t.title)}</button><div class="item-sub">${esc(dep(S.objective(t.objective)?.department))}</div></td><td>${esc(S.objective(t.objective)?.title)}</td><td>${esc(name(t.owner))}</td><td>${date(t.dueDate)}</td><td>${pill(S.status(t))}</td><td class="progress-cell">${round(t.progress)}%<div class="bar-track"><div class="bar-fill" style="width:${t.progress}%"></div></div></td></tr>`).join('')}</tbody></table>${!selected.length?'<div class="empty">No tasks match these filters.</div>':''}</div></div>`;
+
+  function openMore() {
+    const b = badges();
+    U.openDialog({
+      kind: 'sheet',
+      title: 'More',
+      body: `<div class="sheet-list">
+        <a href="#strategy" data-close>${icon('strategy')}Strategy</a>
+        <a href="#chat" data-close>${icon('chat')}Team chat${badge(b.chat)}</a>
+        <a href="#team" data-close>${icon('team')}Team</a>
+        <button type="button" data-action="switch-person">${icon('swap')}Switch person</button>
+        <button type="button" data-action="tour-start">${icon('play')}Guided demo</button>
+        <button type="button" data-action="reset">${icon('refresh')}Reset demo data</button>
+        <p class="sample-note">${icon('eye')}Sample data, saved in this browser only. All names are fictional.</p>
+      </div>`
+    });
   }
-  function reports(){
-    const u=S.user(),week=D.monday(),type=S.reportType(),mine=type?S.state.reports.find(r=>r.type===type&&r.author===u.id&&r.week===week):null;
-    const roster=u.role==='president'?S.state.departments.map(d=>({id:d.id,label:d.name,report:S.state.reports.find(r=>r.type==='department'&&r.department===d.id&&r.week===week)})):u.role==='head'?S.state.people.filter(p=>p.role==='staff'&&p.department===u.department).map(p=>({id:p.id,label:p.name,report:S.state.reports.find(r=>r.type==='staff'&&r.author===p.id&&r.week===week)})):[];
-    const history=S.state.reports.filter(S.canSeeReport).sort((a,b)=>b.week.localeCompare(a.week));
-    const rosterHtml=roster.length?`<div class="card"><h2>${u.role==='president'?'Department submissions':'Staff submissions'} · week of ${date(week)}</h2><div class="list">${roster.map(x=>`<div class="list-item"><div><div class="item-title">${esc(x.label)}</div><div class="item-sub">${x.report?`Week of ${date(x.report.week)}`:'Awaiting report'}</div></div><div class="item-end">${pill(x.report?.status||'missing')}${x.report?`<br><button class="text-link" data-report="${esc(x.report.id)}">Open</button>`:''}</div></div>`).join('')}</div></div>`:'';
-    const historyHtml=`<div class="card"><h2>${u.role==='staff'?'My reports':'Report history'}</h2>${history.length?`<div class="list">${history.map(r=>`<div class="list-item"><div><button class="text-link item-title" data-report="${esc(r.id)}">${esc(r.type==='department'?dep(r.department):name(r.author))} · ${date(r.week)}</button><div class="item-sub">${esc(r.type)} report</div></div>${pill(r.status)}</div>`).join('')}</div>`:'<div class="empty">No reports yet.</div>'}</div>`;
-    if(u.role==='president')return page('Weekly reports','Review department updates and see which teams have submitted this week.')+`<div class="report-layout"><div>${rosterHtml}</div><div>${historyHtml}</div></div>`;
-    const form=reportForm(mine);
-    return page('Weekly reports',u.role==='head'?'Review staff updates, then submit your department summary.':'Record your accomplishments, challenges, plans, and support needs.')+`<div class="report-layout"><div>${u.role==='head'?rosterHtml:''}${form}</div><div>${historyHtml}</div></div>`;
+
+  // ---------- Render ----------
+  function render() {
+    if (!U.ui.onboarded) { showWelcome(); return; }
+    $('#welcome').hidden = true;
+    document.body.classList.remove('welcome-open');
+
+    const { route, sub } = parseHash();
+
+    // Opening a chat channel marks it read before badges are counted.
+    if (route === 'chat') {
+      const chans = S.channels();
+      if (!chans.some((c) => c.id === V.V.channel)) V.V.channel = chans[0]?.id;
+      markSeen(V.V.channel);
+    }
+
+    const b = badges();
+    $('#sidebar').innerHTML = sidebar(route, b);
+    $('#topbar').innerHTML = topbar(route, sub);
+    $('#tabbar').innerHTML = tabbar(route, b);
+    $('#app').innerHTML = ROUTES[route].view(sub);
+    document.title = `${route === 'dashboard' && sub ? deptName(sub) : ROUTES[route].label} · Eden Valley Strategic Operations`;
+
+    C.mount($('#app'));
+    bindSearch($('#search'), $('#search-results'));
+    if (route === 'chat') {
+      const box = $('#messages');
+      if (box) box.scrollTop = box.scrollHeight;
+    }
+    renderTour();
   }
-  function autoSummary(){const u=S.user(),m=S.departmentMetrics(u.department),ts=S.state.tasks.filter(t=>S.objective(t.objective)?.department===u.department&&t.completedAt>=D.monday()),ks=S.state.kpis.filter(k=>k.department===u.department);return `Tasks completed this week: ${ts.length}. Implementation: ${round(m.implementation)}%. Outcome achievement: ${round(m.outcome)}%. KPI changes: ${ks.map(k=>`${k.name} ${fmt(k.history[k.history.length-2],k.unit)} to ${fmt(k.current,k.unit)}`).join('; ')}.`;}
-  function reportForm(r){const u=S.user(),readonly=r?.status==='reviewed';return `<div class="card"><div class="section-header"><h2>${u.role==='head'?'My department report':'My weekly report'}</h2>${r?pill(r.status):pill('missing')}</div><p class="help">Week of ${date(D.monday())}. ${u.role==='head'?'The summary below is prefilled from current task and KPI data; edit it before submitting.':'Your department head can review this after you submit.'}</p>${r?.reviewComment?`<div class="notice">Review from ${esc(name(r.reviewer))}: ${esc(r.reviewComment)}</div>`:''}<form id="report-form" class="report-form"><label>Accomplishments<textarea name="accomplishments" ${readonly?'readonly':''}>${esc(r?.accomplishments??(u.role==='head'?autoSummary():''))}</textarea></label><label>Challenges<textarea name="challenges" ${readonly?'readonly':''}>${esc(r?.challenges||'')}</textarea></label><label>Next week’s plan<textarea name="nextPlan" ${readonly?'readonly':''}>${esc(r?.nextPlan||'')}</textarea></label><label>Help needed<textarea name="helpNeeded" ${readonly?'readonly':''}>${esc(r?.helpNeeded||'')}</textarea></label>${readonly?'':`<div class="actions"><button type="submit" class="btn secondary" name="intent" value="draft">Save draft</button><button type="submit" class="btn" name="intent" value="submit">Submit report</button></div>`}</form></div>`;}
-  function chat(){const chans=S.channels();if(!chans.some(c=>c.id===chatChannel))chatChannel=chans[0]?.id||'';const messages=S.state.messages.filter(m=>m.channel===chatChannel);return page('Team chat','A shared space for quick coordination. Messages stay in this browser.')+`<div class="chat-layout"><div class="card"><h2>Channels</h2><div class="channel-list">${chans.map(c=>`<button type="button" data-channel="${esc(c.id)}" class="${chatChannel===c.id?'active':''}"># ${esc(c.name)}</button>`).join('')}</div></div><div class="card chat-panel"><div class="section-header"><h2># ${esc(chans.find(c=>c.id===chatChannel)?.name)}</h2><span class="pill">Demo channel</span></div><div class="messages" id="messages">${messages.map(m=>`<div class="message ${m.author===S.user().id?'mine':''}"><span class="avatar">${esc(name(m.author).split(' ').map(x=>x[0]).slice(-2).join(''))}</span><div class="bubble"><div class="message-meta"><strong>${esc(name(m.author))}</strong> · ${esc(S.person(m.author)?.title)} · ${new Date(m.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</div><div class="message-text">${esc(m.text)}</div></div></div>`).join('')}</div><form id="chat-form" class="composer"><label class="sr-only" for="chat-message">Message</label><input id="chat-message" name="message" placeholder="Write a message to the channel…" required maxlength="1000"><button class="btn">Send</button></form></div></div>`;}
-  function team(){const u=S.user(),ds=u.role==='president'?S.state.departments:[S.department(u.department)];return page('Team','The people responsible for carrying the strategy forward.')+`<div class="card org-president"><span class="avatar">DR</span><h3>Dr. Daniel Reyes</h3><div class="item-sub">President</div></div><div class="grid org-grid">${ds.map(d=>{const h=S.person(d.head),staff=S.state.people.filter(p=>p.role==='staff'&&p.department===d.id);return `<div class="card org-card"><span class="avatar">${esc(h.name.split(' ').map(x=>x[0]).slice(0,2).join(''))}</span><h3>${esc(h.name)}</h3><div class="item-sub">${esc(h.title)}</div><div class="item-sub" style="margin-top:5px">${esc(d.name)} · ${staff.length} staff</div>${u.role==='president'?'':staff.map(p=>`<div class="staff-row"><strong>${esc(p.name)}</strong><br><span class="muted">${esc(p.title)}${u.role==='head'||p.id===u.id?' · '+S.state.tasks.filter(t=>t.owner===p.id).length+' tasks':''}</span></div>`).join('')}</div>`;}).join('')}</div>`;}
-  function dialog(title,body,wide=false){$('#dialog-root').innerHTML=`<div class="dialog-backdrop"><div class="dialog ${wide?'wide':''}" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><div class="dialog-head"><h2 id="dialog-title">${esc(title)}</h2><button type="button" class="close" id="close-dialog" aria-label="Close dialog">×</button></div>${body}</div></div>`;$('#close-dialog').focus();}
-  function closeDialog(){$('#dialog-root').innerHTML='';}
-  function newTask(){const os=S.allowedObjectives();dialog('New task',`<form id="new-task-form" class="field-grid"><label class="wide">Task title<input name="title" required maxlength="120"></label><label class="wide">Description<textarea name="description" maxlength="1500"></textarea></label><label class="wide">Strategic objective<select name="objective" id="task-objective" required>${os.map(o=>`<option value="${esc(o.id)}">${esc(dep(o.department))} · ${esc(o.title)} (${esc(S.pillar(o.pillar).name)})</option>`).join('')}</select></label><label>Assign to<select name="owner" id="task-owner" required></select></label><div class="help" id="task-context"></div><label>Start date<input name="startDate" type="date" value="${D.day(0)}" required></label><label>Due date<input name="dueDate" type="date" value="${D.day(7)}" required></label><div class="wide dialog-actions"><button type="button" class="btn secondary" id="cancel-dialog">Cancel</button><button class="btn">Create task</button></div></form>`);updateAssignees();}
-  function updateAssignees(){const o=$('#task-objective')?.value;if(!o)return;const x=S.objective(o);$('#task-owner').innerHTML=S.assignees(o).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.title)}</option>`).join('');$('#task-context').textContent=`${dep(x.department)} · ${S.pillar(x.pillar).name}`;}
-  function taskDialog(id){const t=S.byId('tasks',id);if(!t||!S.canSeeTask(t))return;const o=S.objective(t.objective);dialog(t.title,`<div class="item-sub">${esc(dep(o.department))} · ${esc(S.pillar(o.pillar).name)} · ${esc(o.title)}</div><p style="margin-top:15px">${esc(t.description||'No description added.')}</p><div class="mini-grid"><div class="mini-stat"><small>Owner</small><strong style="font-size:12px">${esc(name(t.owner))}</strong></div><div class="mini-stat"><small>Assigned by</small><strong style="font-size:12px">${esc(name(t.assignedBy))}</strong></div><div class="mini-stat"><small>Dates</small><strong style="font-size:12px">${date(t.startDate)} – ${date(t.dueDate)}</strong></div></div><p style="margin-top:15px">${pill(S.status(t))}</p><form id="task-update-form" data-id="${esc(id)}"><label>Progress: <output id="progress-output">${round(t.progress)}%</output><input id="task-progress" name="progress" type="range" min="0" max="100" step="5" value="${round(t.progress)}" style="width:100%"></label><label style="margin-top:12px">Status<select name="status"><option value="not started" ${t.status==='not started'?'selected':''}>Not started</option><option value="in progress" ${t.status==='in progress'?'selected':''}>In progress</option><option value="completed" ${t.status==='completed'?'selected':''}>Completed</option></select></label><label style="margin-top:12px">Update note<textarea name="note" placeholder="What changed?" maxlength="1000"></textarea></label><div class="dialog-actions"><button type="button" class="btn secondary" id="cancel-dialog">Close</button><button type="button" class="btn secondary" id="complete-task">Mark complete</button><button class="btn">Save update</button></div></form>${t.notes.length?`<div class="note-list">${t.notes.slice().reverse().map(n=>`<div class="note"><strong>${esc(name(n.author))}</strong> · ${date(n.at.slice(0,10))}<br>${esc(n.text)}</div>`).join('')}</div>`:''}`,true);}
-  function kpiDialog(id){const k=S.byId('kpis',id);if(!k||S.user().role!=='head'||S.user().department!==k.department)return;dialog('Update '+k.name,`<p class="help">Baseline ${esc(fmt(k.baseline,k.unit))} · Target ${esc(fmt(k.target,k.unit))}. Updating the value recalculates outcome achievement.</p><form id="kpi-form" data-id="${esc(id)}"><label>Current value<input name="value" type="number" step="any" value="${esc(k.current)}" required></label><div class="dialog-actions"><button type="button" class="btn secondary" id="cancel-dialog">Cancel</button><button class="btn">Save value</button></div></form>`);}
-  function reportDialog(id){const r=S.byId('reports',id);if(!r||!S.canSeeReport(r))return;dialog(`${r.type==='department'?dep(r.department):name(r.author)} · week of ${date(r.week)}`,`<div class="section-header">${pill(r.status)}<span class="item-sub">${esc(name(r.author))}</span></div>${[['Accomplishments',r.accomplishments],['Challenges',r.challenges],['Next week’s plan',r.nextPlan],['Help needed',r.helpNeeded]].map(([label,value])=>`<div class="report-box"><h3>${label}</h3><div class="report-body">${esc(value||'No entry')}</div></div>`).join('')}${r.reviewComment?`<div class="notice"><strong>Review from ${esc(name(r.reviewer))}</strong><br>${esc(r.reviewComment)}</div>`:''}${S.canReviewReport(r)?`<form id="review-form" data-id="${esc(id)}"><label>Review comment<textarea name="comment" required maxlength="1000"></textarea></label><div class="dialog-actions"><button class="btn">Submit review</button></div></form>`:''}`,true);}
-  function toast(message){document.querySelector('.toast')?.remove();const el=document.createElement('div');el.className='toast';el.setAttribute('role','status');el.textContent=message;document.body.appendChild(el);setTimeout(()=>el.remove(),3500);}
-  document.addEventListener('click',e=>{
-    const b=e.target.closest('button,a');if(!b)return;
-    if(b.id==='reset-data'){if(confirm('Restore all sample data? Your browser changes will be replaced.')){S.reset();filters={department:'',status:'',pillar:'',owner:''};strategyFilter='';location.hash='#dashboard';render();toast('Demo data restored.');}}
-    else if(b.id==='new-task')newTask();
-    else if(b.id==='close-dialog'||b.id==='cancel-dialog')closeDialog();
-    else if(b.dataset.task)taskDialog(b.dataset.task);
-    else if(b.dataset.kpi)kpiDialog(b.dataset.kpi);
-    else if(b.dataset.report)reportDialog(b.dataset.report);
-    else if(b.dataset.go){location.hash=b.dataset.go;}
-    else if(b.dataset.channel){chatChannel=b.dataset.channel;render();}
-    else if(b.id==='complete-task'){const f=$('#task-update-form');try{S.updateTask(f.dataset.id,100,'completed',f.elements.note.value);closeDialog();render();toast('Task completed.');}catch(err){toast(err.message);}}
+
+  function markSeen(channel) {
+    if (!channel) return;
+    const id = me().id;
+    U.ui.seen[id] = U.ui.seen[id] || {};
+    U.ui.seen[id][channel] = new Date().toISOString();
+    U.saveUi();
+  }
+
+  // ---------- Person picker (welcome screen and dialog) ----------
+  const ROLE_CARDS = [
+    ['president', 'President', 'Sees the whole institution, every department’s results and the department heads’ weekly reports.', 'dashboard'],
+    ['head', 'Department head', 'Runs one department: delegates to staff, tracks its measures and reports to the President.', 'team'],
+    ['staff', 'Staff member', 'Works on assigned tasks, updates progress and writes a weekly report.', 'tasks']
+  ];
+
+  function pickerHtml(step = 'role', role = null, dept = null) {
+    if (step === 'role') {
+      return `<div class="picker" data-step="role">
+        <div class="role-cards">${ROLE_CARDS.map(([id, title, text, ic]) => `
+          <button type="button" class="role-card" data-pick-role="${id}">
+            <span class="rc-ic">${icon(ic)}</span><b>${title}</b><span>${text}</span>${icon('arrow', 'rc-go')}
+          </button>`).join('')}</div>
+      </div>`;
+    }
+    if (step === 'dept') {
+      return `<div class="picker" data-step="dept" data-role="${role}">
+        <button type="button" class="back-link" data-pick-back="role">← Back</button>
+        <h3>Which department?</h3>
+        <div class="dept-picks">${S.state.departments.map((d) => `
+          <button type="button" class="dept-pick" data-pick-dept="${d.id}" style="--pc:${U.DEPT_COLOR[d.id]}">
+            <span class="dot" style="--dot:${U.DEPT_COLOR[d.id]}"></span><b>${esc(d.name)}</b>${role === 'head' ? `<small>${esc(S.person(d.head).name)}</small>` : ''}
+          </button>`).join('')}</div>
+      </div>`;
+    }
+    const staff = S.state.people.filter((p) => p.role === 'staff' && p.department === dept);
+    return `<div class="picker" data-step="person" data-role="${role}" data-dept="${dept}">
+      <button type="button" class="back-link" data-pick-back="dept">← Back</button>
+      <h3>Who are you in ${esc(deptName(dept))}?</h3>
+      <div class="person-picks">${staff.map((p) => `
+        <button type="button" class="person-pick" data-pick-person="${p.id}">${avatar(p)}<span><b>${esc(p.name)}</b><small>${esc(p.title)}</small></span></button>`).join('')}</div>
+    </div>`;
+  }
+
+  function showWelcome() {
+    const w = $('#welcome');
+    w.hidden = false;
+    document.body.classList.add('welcome-open');
+    w.innerHTML = `
+      <div class="welcome-inner">
+        <img class="welcome-logo" src="assets/logo.webp" alt="Eden Valley Institute of Wellness">
+        <h1>Strategic Operations</h1>
+        <p class="lede">See how strategy, delegation and weekly reporting work together at Eden Valley. Choose who you want to be.</p>
+        <div id="welcome-picker">${pickerHtml()}</div>
+        <div class="welcome-foot">
+          <button type="button" class="btn secondary" data-action="tour-start">${icon('play')}Start the guided demo</button>
+          <span class="muted">A 5-minute walk through one full week, step by step.</span>
+        </div>
+        <p class="sample-note">${icon('eye')}This is a demonstration with sample data. Changes are saved in this browser only, and all names are fictional.</p>
+      </div>`;
+    const first = w.querySelector('.role-card');
+    if (first) first.focus();
+  }
+
+  function openPicker() {
+    U.openDialog({ title: 'Switch person', wide: true, body: `<div id="dialog-picker">${pickerHtml()}</div>` });
+  }
+
+  function pickerHost(el) { return el.closest('#welcome-picker, #dialog-picker'); }
+
+  function choosePerson(id) {
+    S.setUser(id);
+    V.resetViewState();
+    U.ui.onboarded = true;
+    U.saveUi();
+    U.closeDialog(false);
+    go('#home');
+    U.toast(`You are now ${S.person(id).name}.`);
+  }
+
+  // ---------- Search ----------
+  function searchIndex() {
+    const u = me();
+    const items = [];
+    NAV.forEach((k) => items.push({ kind: 'Page', label: ROUTES[k].label, attrs: `data-go="${k === 'dashboard' ? homeDash() : '#' + k}"` }));
+    if (u.role === 'president') S.state.departments.forEach((d) => items.push({ kind: 'Dashboard', label: d.name, attrs: `data-go="#dashboard-${d.id}"` }));
+    S.visibleTasks().forEach((t) => items.push({ kind: 'Task', label: t.title, extra: deptName(S.objective(t.objective).department), attrs: `data-action="open-task" data-id="${esc(t.id)}"` }));
+    S.state.objectives.forEach((o) => items.push({ kind: 'Objective', label: o.title, extra: deptName(o.department), attrs: `data-action="open-objective" data-dept="${esc(o.department)}"` }));
+    S.state.kpis.filter((k) => S.canSeeDepartment(k.department)).forEach((k) => items.push({ kind: 'Measure', label: k.name, extra: deptName(k.department), attrs: `data-go="#dashboard-${k.department}"` }));
+    S.state.people.forEach((p) => items.push({ kind: 'Person', label: p.name, extra: p.title, attrs: `data-go="#team"` }));
+    return items;
+  }
+
+  function bindSearch(input, list) {
+    if (!input || !list) return;
+    let active = -1;
+    const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; };
+    const highlight = () => list.querySelectorAll('[role=option]').forEach((el, i) => el.classList.toggle('active', i === active));
+
+    input.addEventListener('input', () => {
+      const q = input.value.trim().toLowerCase();
+      if (!q) { close(); return; }
+      const hits = searchIndex().filter((it) => (it.label + ' ' + (it.extra || '')).toLowerCase().includes(q)).slice(0, 8);
+      list.innerHTML = hits.length
+        ? hits.map((h, i) => `<li role="option" id="sr-${i}" ${h.attrs} tabindex="-1"><span class="sr-kind">${esc(h.kind)}</span><span class="sr-label">${esc(h.label)}</span>${h.extra ? `<small>${esc(h.extra)}</small>` : ''}</li>`).join('')
+        : `<li class="sr-none">No matches for “${esc(input.value.trim())}”</li>`;
+      list.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+      active = hits.length ? 0 : -1;
+      highlight();
+    });
+    input.addEventListener('keydown', (e) => {
+      const opts = list.querySelectorAll('[role=option]');
+      if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(opts.length - 1, active + 1); highlight(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); highlight(); }
+      else if (e.key === 'Enter' && opts[active]) { e.preventDefault(); opts[active].click(); }
+      else if (e.key === 'Escape') { close(); input.blur(); }
+    });
+    input.addEventListener('blur', () => setTimeout(close, 150));
+    list.addEventListener('mousedown', (e) => e.preventDefault());
+    list.addEventListener('click', () => { input.value = ''; close(); });
+  }
+
+  function openMobileSearch() {
+    U.openDialog({
+      kind: 'sheet',
+      title: 'Search',
+      body: `<div class="search in-sheet" role="search">${icon('search')}<label class="sr-only" for="m-search">Search</label><input id="m-search" type="search" autocomplete="off" placeholder="Search tasks, measures, people…" autofocus><ul id="m-search-results" class="search-results" role="listbox" hidden></ul></div>`,
+      onMount(dlg) {
+        bindSearch(dlg.querySelector('#m-search'), dlg.querySelector('#m-search-results'));
+        dlg.querySelector('#m-search-results').addEventListener('click', () => U.closeDialog(false));
+      }
+    });
+  }
+
+  // ---------- Guided demo ----------
+  const TOUR = [
+    { who: 'daniel', hash: '#dashboard', target: '.score-row', title: 'The President’s view',
+      text: 'Dr. Reyes sees the whole institution: how much planned work is done, whether results are moving, and which department reports are in.' },
+    { who: 'daniel', hash: '#dashboard-lifestyle', target: '.kpi-grid', title: 'One department up close',
+      text: 'Each department has its own dashboard with its own measures and objectives. Here is the Lifestyle Center.' },
+    { who: 'daniel', hash: '#tasks', target: '.dialog', title: 'Delegate to a department head',
+      text: 'The President assigns a responsibility to the Lifestyle Center director. We filled in the form; select Create task.',
+      open: () => V.openNewTask({ objective: 'o1', owner: 'grace', title: 'Plan spring guest open house', description: 'Prepare a one-day open house to raise spring enrollment.' }) },
+    { who: 'grace', hash: '#tasks', target: '.dialog', title: 'The director delegates further',
+      text: 'Grace Mendez breaks the work down and assigns a supporting task to Jonah on her team. Select Create task.',
+      open: () => V.openNewTask({ objective: 'o1', owner: 'jonah', title: 'Prepare open house welcome packets', description: 'Print schedules and guest information for open house visitors.' }) },
+    { who: 'jonah', hash: '#tasks', target: '.card.flush, .board', title: 'Staff complete the work',
+      text: 'Jonah opens “Prepare open house welcome packets” and selects Mark complete. Watch the department’s implementation go up.' },
+    { who: 'jonah', hash: '#reports', tab: 'mine', target: '.grid-report form', title: 'Weekly report',
+      text: 'Jonah writes a short weekly report for his department head. Fill in the two required boxes and select Submit report.' },
+    { who: 'grace', hash: '#reports', tab: 'review', target: '.grid-report', title: 'Review, then report up',
+      text: 'Grace reviews her team’s reports, then opens “My department report”. Its numbers are filled in for her. She submits it to the President.' },
+    { who: 'daniel', hash: '#reports', tab: 'review', target: '.grid-report', title: 'The President closes the loop',
+      text: 'Dr. Reyes reviews the department report. Back on the dashboard, the progress already reflects this week’s work.' }
+  ];
+
+  function startTour() {
+    U.ui.tour = 0;
+    U.ui.onboarded = true;
+    U.saveUi();
+    runTourStep();
+  }
+
+  function runTourStep() {
+    const step = TOUR[U.ui.tour];
+    if (!step) { endTour(); return; }
+    U.closeDialog(false);
+    if (S.user().id !== step.who) { S.setUser(step.who); V.resetViewState(); }
+    if (step.tab) V.V.reportTab = step.tab;
+    go(step.hash);
+    if (step.open) setTimeout(() => { step.open(); renderTour(); }, 30);
+  }
+
+  function endTour(toDashboard = false) {
+    U.ui.tour = null;
+    U.saveUi();
+    $('#tour').innerHTML = '';
+    document.querySelectorAll('.tour-target').forEach((el) => el.classList.remove('tour-target'));
+    if (toDashboard) { S.setUser('daniel'); V.resetViewState(); go('#dashboard'); U.toast('Demo finished. Explore on your own any time.'); }
+  }
+
+  function renderTour() {
+    const box = $('#tour');
+    document.querySelectorAll('.tour-target').forEach((el) => el.classList.remove('tour-target'));
+    if (U.ui.tour === null || U.ui.tour === undefined || !TOUR[U.ui.tour]) { box.innerHTML = ''; return; }
+    const i = U.ui.tour;
+    const step = TOUR[i];
+    const target = document.querySelector(step.target);
+    if (target) target.classList.add('tour-target');
+    const last = i === TOUR.length - 1;
+    box.innerHTML = `
+      <section class="tour-card" aria-label="Guided demo" aria-live="polite">
+        <div class="tour-top"><span>Step ${i + 1} of ${TOUR.length}</span><button type="button" class="icon-btn sm" data-action="tour-exit" aria-label="Exit guided demo">${icon('close')}</button></div>
+        <div class="tour-bar"><span style="width:${((i + 1) / TOUR.length) * 100}%"></span></div>
+        <div class="tour-who">${avatar(S.person(step.who), 'sm')}<span>Viewing as <b>${esc(S.person(step.who).name)}</b></span></div>
+        <h2>${esc(step.title)}</h2>
+        <p>${esc(step.text)}</p>
+        <div class="tour-actions">
+          <button type="button" class="btn ghost sm" data-action="tour-back" ${i === 0 ? 'disabled' : ''}>Back</button>
+          <button type="button" class="btn primary sm" data-action="${last ? 'tour-finish' : 'tour-next'}">${last ? 'Finish' : 'Next'}${icon('arrow')}</button>
+        </div>
+      </section>`;
+  }
+
+  // ---------- Reset ----------
+  function confirmReset() {
+    U.openDialog({
+      title: 'Reset demo data?',
+      body: `<p>This puts all tasks, reports, measures and messages back to the original sample data in this browser.</p>
+        <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn danger" data-action="reset-confirm">Reset</button></div>`
+    });
+  }
+
+  // ---------- Click handling ----------
+  document.addEventListener('click', (e) => {
+    const goEl = e.target.closest('[data-go]');
+    if (goEl) {
+      e.preventDefault();
+      if (U.dialogOpen()) U.closeDialog(false);
+      go(goEl.dataset.go);
+      return;
+    }
+
+    // Person picker steps
+    const roleBtn = e.target.closest('[data-pick-role]');
+    if (roleBtn) {
+      const role = roleBtn.dataset.pickRole;
+      if (role === 'president') choosePerson('daniel');
+      else pickerHost(roleBtn).innerHTML = pickerHtml('dept', role);
+      focusPicker(roleBtn);
+      return;
+    }
+    const deptBtn = e.target.closest('[data-pick-dept]');
+    if (deptBtn) {
+      const host = pickerHost(deptBtn);
+      const role = deptBtn.closest('.picker').dataset.role;
+      const dept = deptBtn.dataset.pickDept;
+      if (role === 'head') choosePerson(S.department(dept).head);
+      else { host.innerHTML = pickerHtml('person', role, dept); focusPicker(host); }
+      return;
+    }
+    const personBtn = e.target.closest('[data-pick-person]');
+    if (personBtn) { choosePerson(personBtn.dataset.pickPerson); return; }
+    const backBtn = e.target.closest('[data-pick-back]');
+    if (backBtn) {
+      const host = pickerHost(backBtn);
+      const p = backBtn.closest('.picker');
+      host.innerHTML = backBtn.dataset.pickBack === 'role' ? pickerHtml('role') : pickerHtml('dept', p.dataset.role);
+      focusPicker(host);
+      return;
+    }
+
+    // Sheet links close the sheet before navigating
+    const sheetLink = e.target.closest('.sheet-list a[href]');
+    if (sheetLink) { U.closeDialog(false); return; }
+
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const a = el.dataset.action;
+    const VS = V.V;
+    switch (a) {
+      case 'open-task': V.openTask(el.dataset.id); break;
+      case 'new-task': V.openNewTask(); break;
+      case 'open-report': V.openReport(el.dataset.id); break;
+      case 'update-kpi': V.openKpi(el.dataset.id); break;
+      case 'remind': try { V.remind(el.dataset.person); render(); } catch (err) { U.toast(err.message, 'error'); } break;
+      case 'switch-person': openPicker(); break;
+      case 'more': openMore(); break;
+      case 'mobile-search': openMobileSearch(); break;
+      case 'task-chip': VS.taskChip = el.dataset.chip; U.closeDialog(false); go('#tasks'); break;
+      case 'task-mode': VS.taskMode = el.dataset.mode; render(); break;
+      case 'toggle-filters': VS.showFilters = !VS.showFilters; render(); break;
+      case 'clear-filters': VS.filters = { department: '', status: '', pillar: '', owner: '' }; render(); break;
+      case 'report-tab': VS.reportTab = el.dataset.tab; U.closeDialog(false); go('#reports'); break;
+      case 'channel': VS.channel = el.dataset.id; U.closeDialog(false); go('#chat'); break;
+      case 'strategy-dept': VS.strategyDept = el.dataset.dept; render(); break;
+      case 'open-objective': VS.strategyDept = el.dataset.dept; go('#strategy'); break;
+      case 'tour-start': U.closeDialog(false); startTour(); break;
+      case 'tour-next': U.ui.tour += 1; U.saveUi(); runTourStep(); break;
+      case 'tour-back': U.ui.tour = Math.max(0, U.ui.tour - 1); U.saveUi(); runTourStep(); break;
+      case 'tour-exit': endTour(); break;
+      case 'tour-finish': endTour(true); break;
+      case 'reset': confirmReset(); break;
+      case 'reset-confirm':
+        S.reset();
+        V.resetViewState();
+        Object.assign(U.ui, { onboarded: false, seen: {}, tour: null });
+        U.saveUi();
+        U.closeDialog(false);
+        $('#tour').innerHTML = '';
+        render();
+        break;
+      default: break;
+    }
   });
-  document.addEventListener('change',e=>{
-    const t=e.target;
-    if(t.id==='person-switch'){S.setUser(t.value);filters={department:'',status:'',pillar:'',owner:''};strategyFilter='';chatChannel='';location.hash=S.user().role==='president'?'#dashboard':S.user().role==='head'?'#dashboard-'+S.user().department:'#dashboard';render();}
-    else if(t.id==='dashboard-select')location.hash=t.value?'#dashboard-'+t.value:'#dashboard';
-    else if(t.id==='strategy-dep'){strategyFilter=t.value;render();}
-    else if(t.dataset.filter){filters[t.dataset.filter]=t.value;render();}
-    else if(t.id==='task-objective')updateAssignees();
+
+  function focusPicker(from) {
+    requestAnimationFrame(() => {
+      const host = from.closest ? (pickerHost(from) || from) : from;
+      const target = document.querySelector('#dialog-picker button:not(.back-link), #welcome-picker button:not(.back-link)');
+      (target || host).focus?.();
+    });
+  }
+
+  // ---------- Forms ----------
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest('form[data-form]');
+    if (!form) return;
+    e.preventDefault();
+    const handler = V.forms[form.dataset.form];
+    if (!handler) return;
+    try {
+      handler(form, e.submitter);
+      render();
+      if (form.dataset.form === 'chat') {
+        markSeen(V.V.channel);
+        const input = $('#chat-input');
+        if (input) input.focus();
+      }
+    } catch (err) {
+      U.toast(err.message, 'error');
+    }
   });
-  document.addEventListener('input',e=>{if(e.target.id==='task-progress')$('#progress-output').textContent=e.target.value+'%';});
-  document.addEventListener('submit',e=>{
-    const f=e.target;if(!['new-task-form','task-update-form','kpi-form','report-form','review-form','chat-form'].includes(f.id))return;e.preventDefault();
-    try{
-      if(f.id==='new-task-form'){S.addTask(Object.fromEntries(new FormData(f)));closeDialog();toast('Task created.');}
-      else if(f.id==='task-update-form'){S.updateTask(f.dataset.id,f.elements.progress.value,f.elements.status.value,f.elements.note.value);closeDialog();toast('Task updated.');}
-      else if(f.id==='kpi-form'){S.updateKpi(f.dataset.id,f.elements.value.value);closeDialog();toast('KPI updated.');}
-      else if(f.id==='report-form'){S.upsertReport(Object.fromEntries(new FormData(f)),e.submitter?.value==='submit');toast(e.submitter?.value==='submit'?'Report submitted.':'Draft saved.');}
-      else if(f.id==='review-form'){S.reviewReport(f.dataset.id,f.elements.comment.value);closeDialog();toast('Review submitted.');}
-      else if(f.id==='chat-form'){S.postMessage(chatChannel,f.elements.message.value);toast('Message posted.');}
-      render();if(f.id==='chat-form')$('#messages')?.scrollTo(0,$('#messages').scrollHeight);
-    }catch(err){toast(err.message);}
+
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest('[data-filter]');
+    if (sel) { V.V.filters[sel.dataset.filter] = sel.value; render(); }
   });
-  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDialog();});
-  window.addEventListener('hashchange',render);
-  if(!location.hash)location.hash='#dashboard';else render();
+
+  document.addEventListener('keydown', (e) => {
+    // Enter sends a chat message; Shift+Enter adds a line.
+    if (e.target.id === 'chat-input' && e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      e.target.form.requestSubmit();
+      return;
+    }
+    // "/" jumps to search when not typing.
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+    if (e.key === '/' && !typing && !U.dialogOpen() && U.ui.onboarded) {
+      const s = $('#search');
+      if (s && s.offsetParent) { e.preventDefault(); s.focus(); }
+    }
+  });
+
+  window.addEventListener('hashchange', () => {
+    if (U.dialogOpen() && U.ui.tour === null) U.closeDialog(false);
+    render();
+    $('#app').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  });
+
+  if (U.ui.tour === undefined) U.ui.tour = null;
+  window.EVApp = { render };
+  render();
+  if (U.ui.tour !== null && TOUR[U.ui.tour]?.open) runTourStep();
 })();
